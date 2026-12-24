@@ -16,6 +16,8 @@ tar xzf "$tmp/src.tgz" --strip-components=1 -C "$m"
 grep -F '5.1.3+ (Build: 20260227)' "$m/public/version.php"
 unzip -q moodle-plugin/dist/quizaccess_backupnotice_moodle40-2026062203.zip -d "$m/public/mod/quiz/accessrule"
 unzip -q moodle-plugin/dist/local_backupnotice_moodle40-*.zip -d "$m/public/local"
+mariadb --no-defaults --host=127.0.0.1 --user=ci --password=ci moodle \
+    -e 'ALTER DATABASE moodle CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
 php -d max_input_vars=6000 "$m/admin/cli/install.php" --non-interactive --agree-license --lang=en \
     --wwwroot=http://127.0.0.1:18080 --dataroot="$data" --dbtype=mariadb --dbhost=127.0.0.1 \
     --dbuser=ci --dbpass=ci --dbname=moodle --fullname=Test --shortname=Test \
