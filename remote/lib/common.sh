@@ -148,6 +148,8 @@ require_command() {
 }
 
 require_commands() {
+    require_command flock
+    require_command sha256sum
     require_command php
     require_command tar
     require_command gzip

@@ -125,6 +125,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $distDir 'Moo-backup.exe'))) {
 Write-Host ''
 Write-Host 'Copying package data...'
 
+$docsDest = Join-Path $distDir 'docs'
+New-Item -ItemType Directory -Force -Path $docsDest | Out-Null
+Copy-Item -LiteralPath (Join-Path $Root 'docs\site-lock.md') -Destination $docsDest -Force
 Copy-Tree (Join-Path $Root 'remote') (Join-Path $distDir 'remote')
 Copy-Tree (Join-Path $Root 'restore') (Join-Path $distDir 'restore')
 Copy-PluginPackage -DestinationRoot $distDir

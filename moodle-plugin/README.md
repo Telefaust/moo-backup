@@ -12,7 +12,7 @@ Site-wide banner while `dataroot/backup-notice.json` exists.
 
 ## quizaccess_backupnotice
 
-Quiz access rule: blocks **new** attempts while `backup-notice.json` exists (`prevent_new_attempt` only). In-progress attempts are not affected.
+Version 2026062203 coordinates new and pre-created attempts via a shared request lock and the backup notice. Active attempts can continue. See docs/site-lock.md before upgrading.
 
 | Artifact | Path |
 |----------|------|

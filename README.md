@@ -2,7 +2,7 @@
 
 Система резервного копирования сайта на Moodle: bash-скрипты на Linux-хосте и GUI под Windows.
 
-**Последнее обновление:** 9 ноября 2026
+**Последнее обновление:** 24 декабря 2026
 
 ---
 
@@ -235,7 +235,9 @@ Cron:
 Текст по умолчанию (EN+RU, одна строка): `Backup soon / finish tests · Скоро бэкап / завершите тесты · MM:SS` (таймер без подписи).  
 Установка: ZIP **`local_backupnotice_moodle40-2026061102.zip`** (v1.0.2) из `moodle-plugin/dist/` (см. [moodle-plugin/README.md](moodle-plugin/README.md)).
 
-**`quizaccess_backupnotice`** — правило доступа к quiz: **`prevent_new_attempt()`** пока активен бэкап (файл в dataroot). Не трогает уже начатые попытки (`prevent_access` не переопределён).  
+**`quizaccess_backupnotice`** версии 2026062203 блокирует обычные и заранее созданные попытки, сохраняя возможность сдачи начатых экзаменов.
+
+Перед обновлением прочитайте [протокол координации](docs/site-lock.md). Установите плагин, настройте права на оба файла блокировок, обновите remote и исключите двойной захват через старые обёртки. Требуются Linux и util-linux flock.
 ZIP: `moodle-plugin/dist/quizaccess_backupnotice_moodle40-*.zip`.  
 Тип при установке: **Quiz access rule**, папка **`backupnotice`** → путь `mod/quiz/accessrule/backupnotice/`.
 
@@ -268,6 +270,7 @@ php ~/moobackup/bin/lib/quiz_backup.php env-check --moodle-root=/var/www/moodle
 | 4   | Архивация                                                |
 | 5   | Отмена оператором во время ожидания quiz                 |
 | 6   | Quiz prep (ACL CLI bootstrap, `quiz_backup.php`, плагин) |
+| 75  | Сайт занят, повторите позже. Проверьте уведомление и режим обслуживания |
 
 ---
 

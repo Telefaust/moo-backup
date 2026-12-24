@@ -686,6 +686,13 @@ class BackuperApp(tk.Tk):
             messagebox.showinfo("Backup", "Backup cancelled.")
         elif code == 6:
             messagebox.showwarning("Backup", "Quiz preparation failed (exit 6). See log.")
+        elif code == 75:
+            self.progress_stage_var.set("Site busy")
+            messagebox.showwarning(
+                "Backup",
+                "Site busy: another operation, maintenance notice or quiz start is active. "
+                "Check the site status and retry later.",
+            )
         elif code != 0:
             messagebox.showwarning("Backup", f"Backup failed (exit {code}). See log.")
 

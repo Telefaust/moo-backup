@@ -6,6 +6,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "${SCRIPT_DIR}/lib/common.sh"
+source "${SCRIPT_DIR}/lib/site_lock.sh"
 # shellcheck source=lib/logging.sh
 source "${SCRIPT_DIR}/lib/logging.sh"
 # shellcheck source=lib/config.sh
@@ -55,12 +56,17 @@ cleanup() {
 main() {
     parse_backup_args "$@"
     load_env
+    require_commands
+    load_moodle_config
+    # A conflict must never run cleanup or touch another job’s logs/control file.
+    site_lock_run "$MOODLE_CFG_dataroot" exclusive run_locked_backup
+}
+
+run_locked_backup() {
     init_backup_dirs
     echo "@BACKUP_DIR ${BACKUP_DIR}"
     init_logging
-    require_commands
     check_disk_space
-    load_moodle_config
     verify_acl_tools_available || true
     check_dataroot_maintenance_write "${MOODLE_CFG_dataroot}" || true
 
@@ -95,4 +101,5 @@ main() {
     log_info "Backup finished successfully"
 }
 
+trap 'rc=$?; if [[ $rc == 75 ]]; then echo "Site busy (exit 75), retry later" >&2; fi' EXIT
 main "$@"
