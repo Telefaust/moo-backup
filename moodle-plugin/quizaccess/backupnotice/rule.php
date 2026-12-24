@@ -9,7 +9,7 @@ use mod_quiz\quiz_settings;
 /**
  * Blocks new quiz attempts while Moo-backup writes backup-notice.json to dataroot.
  *
- * Does not override prevent_access() — students with in-progress attempts can continue.
+ * Pre-created attempts use prevent_access(). Active students can continue.
  *
  * @package    quizaccess_backupnotice
  * @copyright  2026 Andrey "Telefaust" Bogachev
@@ -21,10 +21,7 @@ class quizaccess_backupnotice extends access_rule_base {
     public const NOTICE_FILENAME = 'backup-notice.json';
 
     public static function make(quiz_settings $quizobj, $timenow, $canignoretimelimits) {
-        if (!self::should_block_new_attempts()) {
-            return null;
-        }
-
+        // A maintenance operation may start between rule creation and validation.
         return new self($quizobj, $timenow);
     }
 
@@ -56,11 +53,38 @@ class quizaccess_backupnotice extends access_rule_base {
         return true;
     }
 
+    public function prevent_access() {
+        global $DB, $USER;
+        if ($DB->record_exists('quiz_attempts', ['quiz' => $this->quizobj->get_quizid(),
+                'userid' => $USER->id, 'state' => 'notstarted', 'preview' => 0])) {
+            return $this->check_start();
+        }
+        return false;
+    }
+
     public function prevent_new_attempt($numprevattempts, $lastattempt) {
+        return $this->check_start();
+    }
+
+    private function check_start() {
+        global $CFG;
+        // Hold the shared lock through registration and commit, until request teardown.
+        static $lease = null;
         if (has_capability('mod/quiz:preview', $this->quizobj->get_context())) {
             return false;
         }
 
+        $path = $CFG->dataroot . '/.quiz-start.lock';
+        if (!$lease && !self::should_block_new_attempts() && !is_link($path)) {
+            $handle = is_file($path) ? @fopen($path, 'r') : @fopen($path, 'c');
+            if ($handle && flock($handle, LOCK_SH | LOCK_NB)) {
+                $lease = $handle;
+            }
+        }
+        clearstatcache();
+        if ($lease && !self::should_block_new_attempts()) {
+            return false;
+        }
         return get_string('preventnew', 'quizaccess_backupnotice');
     }
 

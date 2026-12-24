@@ -2,6 +2,9 @@
 # Backup notice banner control (local_backupnotice plugin).
 # Writes or removes dataroot/backup-notice.json.
 
+BACKUP_NOTICE_OWNER=""
+BACKUP_NOTICE_DIGEST=""
+
 backup_notice_path() {
     if [[ -z "${MOODLE_CFG_dataroot:-}" ]]; then
         echo ""
@@ -41,7 +44,8 @@ write_backup_notice() {
         message="Backup soon / finish tests · Скоро бэкап / завершите тесты"
     fi
 
-    BN_PATH="${path}" \
+    BACKUP_NOTICE_OWNER=$(mktemp "${MOODLE_CFG_dataroot}/.backup-notice.XXXXXXXX") || return 1
+    BN_PATH="${BACKUP_NOTICE_OWNER}" \
     BN_MESSAGE="${message}" \
     BN_MAINTENANCE_AT="${maintenance_at}" \
     BN_POLL="${poll_seconds}" \
@@ -55,12 +59,17 @@ write_backup_notice() {
             "created_at" => getenv("BN_CREATED"),
             "block_new_quiz_attempts" => true,
         ];
-        file_put_contents($path, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n");
+        $raw = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
+        exit(file_put_contents($path, $raw) === strlen($raw) ? 0 : 1);
     ' || {
         log_warn "Failed to write backup notice JSON"
         return 1
     }
 
+    # A non-secret site banner must be readable by the web account.
+    chmod 0644 "$BACKUP_NOTICE_OWNER" || return 1
+    BACKUP_NOTICE_DIGEST=$(sha256sum < "$BACKUP_NOTICE_OWNER") || return 1
+    ln -T -- "$BACKUP_NOTICE_OWNER" "$path" || return 1
     log_info "Backup notice written: ${path}"
 }
 
@@ -68,8 +77,12 @@ remove_backup_notice() {
     local path
     path="$(backup_notice_path)" || return 0
 
-    if [[ -f "${path}" ]]; then
-        rm -f "${path}"
+    [[ -n $BACKUP_NOTICE_OWNER ]] || return 0
+    if [[ ! -L $path && $path -ef $BACKUP_NOTICE_OWNER ]] &&
+        [[ -n $BACKUP_NOTICE_DIGEST && $(sha256sum < "$path") == "$BACKUP_NOTICE_DIGEST" ]]; then
+        rm -f -- "$path" || return 1
         log_info "Backup notice removed: ${path}"
     fi
+    rm -f -- "$BACKUP_NOTICE_OWNER"
+    BACKUP_NOTICE_OWNER=""
 }

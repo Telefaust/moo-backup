@@ -225,7 +225,9 @@ function quiz_backup_plugin_is_standard(string $plugintype, string $pluginname):
 function quiz_backup_quizaccess_installed(): bool {
     $manager = core\plugin_manager::instance();
     $info = $manager->get_plugin_info('quizaccess_backupnotice');
-    return $info !== null && $info->is_installed_and_upgraded();
+    return $info !== null && $info->is_installed_and_upgraded()
+        && $info->is_enabled() !== false
+        && (int)get_config('quizaccess_backupnotice', 'version') >= 2026062203;
 }
 
 function quiz_backup_cmd_env_check(): void {

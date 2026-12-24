@@ -209,7 +209,7 @@ quiz_require_backupnotice_access() {
         echo (is_array($j) && !empty($j["quizaccess_backupnotice_installed"])) ? "1" : "0";
     ' <<< "${json}")"
     if [[ "${installed}" != "1" ]]; then
-        log_error "quizaccess_backupnotice is not installed — required to block new quiz attempts during backup"
+        log_error "Enable and upgrade quizaccess_backupnotice to version 2026062203 or later before quiz preparation"
         log_error "Install: moodle-plugin/dist/quizaccess_backupnotice_moodle40-*.zip (see README)"
         exit "${EXIT_QUIZ}"
     fi
