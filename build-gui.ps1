@@ -85,10 +85,12 @@ Run Moo-backup.exe from this folder (keep _internal\ and sibling folders intact)
 
 First run:
   1. Copy gui\profiles.json.example to gui\profiles.json and edit, or use Connections in the GUI.
-  2. Connect and Deploy scripts to the Linux host.
-  3. Install Moodle plugins from moodle-plugin\dist\*.zip.
+  2. Review the paths and Extra settings before using Deploy scripts. It replaces moodle-backup.env.
+  3. Follow README.md and docs/site-lock.md to prepare the lock files and permissions before installing the plugins.
+  4. Install both plugins from moodle-plugin\dist and complete the Moodle upgrade. Check readiness with env-check.
 
-Updating backup scripts without rebuilding the exe: replace the remote\ folder from a newer build, then Deploy scripts in the GUI.
+Upgrading from 1.0.3: read README.md first. Keep the GUI, VERSION, remote and restore from the same package.
+Coordinate the upgrade with Toolboard if it shares this site. Simulation takes Moodle into maintenance mode.
 '@ | Set-Content -LiteralPath $portableReadme -Encoding UTF8
 
 $appVersion = (Get-Content -LiteralPath (Join-Path $Root 'VERSION') -TotalCount 1).Trim()
