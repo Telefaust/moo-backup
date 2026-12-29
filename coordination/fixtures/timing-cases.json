@@ -1,0 +1,146 @@
+[
+  {
+    "id": "TIME-01",
+    "observations": [
+      [
+        0,
+        0
+      ]
+    ],
+    "decision_ms": 2100,
+    "deadline_ms": 3000,
+    "cancelled": false,
+    "expected": "hold"
+  },
+  {
+    "id": "TIME-02",
+    "observations": [
+      [
+        0,
+        0
+      ],
+      [
+        1999,
+        0
+      ]
+    ],
+    "decision_ms": 1999,
+    "deadline_ms": 3000,
+    "cancelled": false,
+    "expected": "hold"
+  },
+  {
+    "id": "TIME-03",
+    "observations": [
+      [
+        0,
+        0
+      ],
+      [
+        2000,
+        0
+      ]
+    ],
+    "decision_ms": 2000,
+    "deadline_ms": 3000,
+    "cancelled": false,
+    "expected": "apply_eligible"
+  },
+  {
+    "id": "TIME-04",
+    "observations": [
+      [
+        0,
+        0
+      ],
+      [
+        1000,
+        1
+      ],
+      [
+        2000,
+        0
+      ]
+    ],
+    "decision_ms": 2000,
+    "deadline_ms": 4000,
+    "cancelled": false,
+    "expected": "hold"
+  },
+  {
+    "id": "TIME-05",
+    "observations": [
+      [
+        0,
+        0
+      ],
+      [
+        1000,
+        1
+      ],
+      [
+        2000,
+        0
+      ],
+      [
+        4000,
+        0
+      ]
+    ],
+    "decision_ms": 4000,
+    "deadline_ms": 5000,
+    "cancelled": false,
+    "expected": "apply_eligible"
+  },
+  {
+    "id": "TIME-06",
+    "observations": [
+      [
+        0,
+        0
+      ],
+      [
+        2000,
+        0
+      ]
+    ],
+    "decision_ms": 2000,
+    "deadline_ms": 2000,
+    "cancelled": false,
+    "expected": "timeout"
+  },
+  {
+    "id": "TIME-07",
+    "observations": [
+      [
+        0,
+        0
+      ],
+      [
+        2000,
+        0
+      ]
+    ],
+    "decision_ms": 2001,
+    "deadline_ms": 3000,
+    "cancelled": true,
+    "expected": "cancel"
+  },
+  {
+    "id": "TIME-08",
+    "observations": [
+      [
+        0,
+        0
+      ],
+      [
+        2000,
+        0
+      ]
+    ],
+    "decision_ms": 2500,
+    "deadline_ms": 2400,
+    "cancelled": false,
+    "expected": "timeout"
+  }
+]

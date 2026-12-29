@@ -14,8 +14,8 @@ check_dataroot_read_access() {
 
 can_create_file_in_dataroot() {
     local dataroot="$1"
-    local probe="${dataroot}/.moobackup_write_probe_$$"
-    if touch "${probe}" 2>/dev/null; then
+    local probe
+    if probe=$(mktemp "$dataroot/.backup-notice.probe.XXXXXXXX"); then
         rm -f "${probe}"
         return 0
     fi
@@ -38,6 +38,9 @@ _permissions_reminder() {
     local dataroot="$1"
     local user
     user="$(whoami)"
+    case $(findmnt -n -o FSTYPE -T "$dataroot") in
+        cifs|smb3) log_warn "Check SMB share permissions, mount uid/gid and modes for $user"; return 0 ;;
+    esac
     log_warn "Ensure POSIX ACL is configured for the backup user"
     if [[ -f "${ACL_SETUP_SCRIPT}" ]]; then
         log_warn "Run once as root: sudo ${ACL_SETUP_SCRIPT} --user ${user} --dataroot ${dataroot}"
@@ -52,6 +55,9 @@ _permissions_reminder() {
 }
 
 verify_acl_tools_available() {
+    case $(findmnt -n -o FSTYPE -T "$MOODLE_CFG_dataroot") in
+        cifs|smb3) return 0 ;;
+    esac
     if command -v setfacl >/dev/null 2>&1 && command -v getfacl >/dev/null 2>&1; then
         return 0
     fi

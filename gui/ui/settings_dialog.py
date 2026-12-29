@@ -31,11 +31,22 @@ class SettingsDialog(tk.Toplevel):
         ("Remote scripts dir:", "remote_bin", False),
     )
 
+    # Optional: neighbor application backed up together with Moodle (separate files).
+    EXTRA_FIELD_ROWS = (
+        ("Database name:", "extra_db", False),
+        ("DB host (optional):", "extra_db_host", False),
+        ("DB user (optional):", "extra_db_user", False),
+        ("DB password (optional):", "extra_db_password", True),
+        ("Code path:", "extra_code", False),
+        ("Data path:", "extra_data", False),
+    )
+    SECRET_KEYS = ("password", "extra_db_password")
+
     def __init__(self, parent: tk.Misc, store: ProfileStore) -> None:
         super().__init__(parent)
         self.title("Connections")
-        self.geometry("820x620")
-        self.minsize(720, 560)
+        self.geometry("820x790")
+        self.minsize(720, 700)
 
         self.store = copy.deepcopy(store)
         self.saved = False
@@ -82,7 +93,25 @@ class SettingsDialog(tk.Toplevel):
             if key in ("host", "login", "password"):
                 var.trace_add("write", self._on_form_changed)
 
-        key_row = len(self.FIELD_ROWS)
+        extra_row = len(self.FIELD_ROWS)
+        extra_frame = ttk.LabelFrame(right, text="Extra (neighbor application, optional)", padding=8)
+        extra_frame.grid(row=extra_row, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        extra_frame.columnconfigure(1, weight=1)
+        for row, (label, key, secret) in enumerate(self.EXTRA_FIELD_ROWS):
+            ttk.Label(extra_frame, text=label).grid(row=row, column=0, sticky="w", pady=3)
+            var = tk.StringVar()
+            entry = ttk.Entry(extra_frame, textvariable=var, show="*" if secret else None)
+            entry.grid(row=row, column=1, sticky="ew", pady=3, padx=(8, 0))
+            self.vars[key] = var
+        ttk.Label(
+            extra_frame,
+            text="Empty field = component is not backed up. Empty DB host/user/password = "
+            "Moodle DB account from config.php. Restore goes to the same paths.",
+            font=("", 8),
+            wraplength=480,
+        ).grid(row=len(self.EXTRA_FIELD_ROWS), column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+        key_row = len(self.FIELD_ROWS) + 1
         key_frame = ttk.LabelFrame(right, text="SSH key", padding=8)
         key_frame.grid(row=key_row, column=0, columnspan=2, sticky="ew", pady=(12, 0))
         key_frame.columnconfigure(0, weight=1)
@@ -184,7 +213,7 @@ class SettingsDialog(tk.Toplevel):
         profile = self.store.profiles[self._selected_id]
         for key, var in self.vars.items():
             value = var.get()
-            if key != "password":
+            if key not in self.SECRET_KEYS:
                 value = value.strip()
             setattr(profile, key, value)
         return profile

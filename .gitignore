@@ -10,3 +10,7 @@ __pycache__/
 .venv/
 venv/
 *.log
+moodle-backup.env
+*.ppk
+*.pem
+*.key

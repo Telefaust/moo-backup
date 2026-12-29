@@ -1,10 +1,10 @@
-# local_backupnotice — баннер перед бэкапом Moodle
+# local_backupnotice — баннер перед обслуживанием Moodle
 
 Плагин для [Moo-backup](../../../README.md): показывает **site-wide баннер**, пока в dataroot существует файл `backup-notice.json`. Скрипт бэкапа создаёт файл перед ожиданием завершения тестов и **удаляет его сразу после включения maintenance mode**.
 
 **Moodle:** 4.0+
 
-**Архив для установки:** [`../../dist/local_backupnotice_moodle40-2026061102.zip`](../../dist/local_backupnotice_moodle40-2026061102.zip) (v1.0.2)
+**Архив для установки:** [`../../dist/local_backupnotice_moodle40-2026122400.zip`](../../dist/local_backupnotice_moodle40-2026122400.zip) (v1.0.3)
 
 **Пересборка ZIP** (обязательно используйте её, не `Compress-Archive` вручную):
 
@@ -26,7 +26,7 @@ ZIP собирается с **прямыми слэшами** (`backupnotice/ver
 
 1. Войдите как администратор.
 2. **Site administration → Plugins → Install plugins**.
-3. Загрузите **`local_backupnotice_moodle40-2026061100.zip`** из `moodle-plugin/dist/` (пересобранный `build-zip.py`).
+3. Загрузите **`local_backupnotice_moodle40-2026122400.zip`** из `moodle-plugin/dist/` (пересобранный `build-zip.py`).
 4. Если Moodle спросит тип вручную (**Show more**):
    - **Plugin type:** Local plugin (`local`)
    - **Plugin name / folder:** `backupnotice`
@@ -38,7 +38,7 @@ ZIP собирается с **прямыми слэшами** (`backupnotice/ver
 
 ```bash
 MOODLE_ROOT=/var/www/moodle
-ZIP=/path/to/local_backupnotice_moodle40-2026061100.zip
+ZIP=/path/to/local_backupnotice_moodle40-2026122400.zip
 
 unzip -q "${ZIP}" -d /tmp/local_backupnotice-install
 install -d -m 755 "${MOODLE_ROOT}/local/backupnotice"

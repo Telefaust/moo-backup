@@ -23,7 +23,7 @@ load_moodle_config() {
     fi
 
     parse_err="$(mktemp)"
-    if ! shell_vars="$(php "${parser}" "${MOODLE_ROOT}" --shell 2>"${parse_err}")"; then
+    if ! shell_vars="$(php "${parser}" "${MOODLE_ROOT}" --shell-metadata 2>"${parse_err}")"; then
         log_error "Failed to parse Moodle config.php: $(cat "${parse_err}")"
         rm -f "${parse_err}"
         exit "${EXIT_CONFIG}"
@@ -34,6 +34,19 @@ load_moodle_config() {
         log_error "Failed to load parsed Moodle configuration"
         exit "${EXIT_CONFIG}"
     fi
+
+    local -a db
+    mapfile -d '' -t db < <(python3 -I -B "$LIB_DIR/db_options.py" read "$MOODLE_ROOT/config.php")
+    if [[ ${#db[@]} != 6 ]]; then
+        log_error "Cannot determine Moodle DB credentials or transport"
+        exit "$EXIT_CONFIG"
+    fi
+    MOODLE_CFG_dbhost="${db[0]}"
+    MOODLE_CFG_dbname="${db[1]}"
+    MOODLE_CFG_dbuser="${db[2]}"
+    MOODLE_CFG_dbpass="${db[3]}"
+    MOODLE_CFG_dbport="${db[4]}"
+    MOODLE_CFG_dbsocket="${db[5]}"
 
     if [[ -z "${MOODLE_CFG_dbname}" || -z "${MOODLE_CFG_dataroot}" ]]; then
         log_error "Failed to read Moodle configuration (dbname/dataroot empty)"

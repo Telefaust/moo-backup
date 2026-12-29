@@ -15,6 +15,10 @@ function Find-Python {
     if (Test-Path -LiteralPath $venvPy) {
         return $venvPy
     }
+    if ($env:VIRTUAL_ENV) {
+        $activePy = Join-Path $env:VIRTUAL_ENV 'Scripts\python.exe'
+        if (Test-Path -LiteralPath $activePy -PathType Leaf) { return $activePy }
+    }
     foreach ($cmd in @('py -3', 'python', 'python3')) {
         $name, $arg = $cmd -split ' ', 2
         if (-not (Get-Command $name -ErrorAction SilentlyContinue)) { continue }
@@ -43,64 +47,9 @@ function Invoke-Python {
     }
 }
 
-function Copy-Tree {
-    param(
-        [Parameter(Mandatory)][string]$Source,
-        [Parameter(Mandatory)][string]$Destination
-    )
-    if (-not (Test-Path -LiteralPath $Source)) {
-        throw "Missing source directory: $Source"
-    }
-    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-    Copy-Item -Path (Join-Path $Source '*') -Destination $Destination -Recurse -Force
-}
-
-function Copy-PluginPackage {
-    param(
-        [Parameter(Mandatory)][string]$DestinationRoot
-    )
-    $pluginDest = Join-Path $DestinationRoot 'moodle-plugin'
-    $pluginDistDest = Join-Path $pluginDest 'dist'
-    $readmeSrc = Join-Path $Root 'moodle-plugin\README.md'
-    $distSrc = Join-Path $Root 'moodle-plugin\dist'
-
-    if (-not (Test-Path -LiteralPath $readmeSrc)) {
-        throw "Missing file: $readmeSrc"
-    }
-    if (-not (Test-Path -LiteralPath $distSrc)) {
-        throw "Missing plugin dist directory: $distSrc (build-zip.py should create it)"
-    }
-
-    $licenseSrc = Join-Path $Root 'moodle-plugin\LICENSE.txt'
-    if (-not (Test-Path -LiteralPath $licenseSrc)) {
-        throw "Missing file: $licenseSrc"
-    }
-
-    New-Item -ItemType Directory -Force -Path $pluginDistDest | Out-Null
-    Copy-Item -LiteralPath $readmeSrc -Destination (Join-Path $pluginDest 'README.md') -Force
-    Copy-Item -LiteralPath $licenseSrc -Destination (Join-Path $pluginDest 'LICENSE.txt') -Force
-
-    $patterns = @(
-        'local_backupnotice_moodle40-*.zip',
-        'quizaccess_backupnotice_moodle40-*.zip'
-    )
-    $copied = 0
-    foreach ($pattern in $patterns) {
-        $files = Get-ChildItem -Path $distSrc -Filter $pattern -File -ErrorAction SilentlyContinue
-        if (-not $files) {
-            throw "Plugin ZIP not found: $distSrc\$pattern"
-        }
-        foreach ($file in $files) {
-            Copy-Item -LiteralPath $file.FullName -Destination $pluginDistDest -Force
-            $copied++
-        }
-    }
-    if ($copied -lt 2) {
-        throw "Expected 2 plugin ZIP files in $pluginDistDest, got $copied"
-    }
-}
-
 $python = Find-Python
+$packager = Join-Path $Root 'portable_package.py'
+Invoke-Python $python $packager --check
 Write-Host "Using Python: $($python -join ' ')"
 
 Write-Host ''
@@ -125,20 +74,6 @@ if (-not (Test-Path -LiteralPath (Join-Path $distDir 'Moo-backup.exe'))) {
 Write-Host ''
 Write-Host 'Copying package data...'
 
-Copy-Tree (Join-Path $Root 'remote') (Join-Path $distDir 'remote')
-Copy-Tree (Join-Path $Root 'restore') (Join-Path $distDir 'restore')
-Copy-PluginPackage -DestinationRoot $distDir
-Copy-Item -LiteralPath (Join-Path $Root 'README.md') -Destination (Join-Path $distDir 'README.md') -Force
-Copy-Item -LiteralPath (Join-Path $Root 'VERSION') -Destination (Join-Path $distDir 'VERSION') -Force
-Copy-Item -LiteralPath (Join-Path $Root 'CHANGELOG.md') -Destination (Join-Path $distDir 'CHANGELOG.md') -Force
-Copy-Item -LiteralPath (Join-Path $Root 'LICENSE') -Destination (Join-Path $distDir 'LICENSE') -Force
-Copy-Item -LiteralPath (Join-Path $Root 'THIRD_PARTY_LICENSES.txt') -Destination (Join-Path $distDir 'THIRD_PARTY_LICENSES.txt') -Force
-
-$guiDest = Join-Path $distDir 'gui'
-New-Item -ItemType Directory -Force -Path $guiDest | Out-Null
-Copy-Item -LiteralPath (Join-Path $Root 'gui\profiles.json.example') -Destination (Join-Path $guiDest 'profiles.json.example') -Force
-New-Item -ItemType Directory -Force -Path (Join-Path $guiDest 'keys') | Out-Null
-
 $portableReadme = Join-Path $distDir 'PORTABLE.txt'
 @'
 Moo-backup — portable Windows package
@@ -162,15 +97,9 @@ if ($appVersion -notmatch '^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$') {
 }
 $zipSuffix = if ($Unreleased) { 'unreleased' } else { $appVersion }
 $zipPath = Join-Path $Root "dist\Moo-backup-portable-$zipSuffix.zip"
-if (Test-Path -LiteralPath $zipPath) {
-    Remove-Item -LiteralPath $zipPath -Force
-}
+Write-Host "Creating and verifying $zipPath ..."
+Invoke-Python $python $packager $zipPath
 
-Write-Host ''
-Write-Host "Creating $zipPath ..."
-Compress-Archive -Path $distDir -DestinationPath $zipPath -CompressionLevel Optimal
-
-Write-Host ''
 Write-Host 'Done.'
 Write-Host "  Folder: $distDir"
 Write-Host "  ZIP:    $zipPath"

@@ -20,7 +20,7 @@ log_error() { log_msg "ERROR" "$@"; }
 
 init_logging() {
     : > "${LOG_FILE}"
-    exec > >(tee -a "${LOG_FILE}") 2>&1
+    exec > >(trap '' HUP INT TERM; exec tee -a "${LOG_FILE}") 2>&1
     LOGGING_TEE_ACTIVE=true
     log_info "Backup started (Moo-backup v${MOOBACKUP_VERSION})"
     log_info "Moodle root: ${MOODLE_ROOT}"

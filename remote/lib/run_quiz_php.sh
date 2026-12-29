@@ -13,20 +13,15 @@ source "${LIB_DIR}/logging.sh"
 # shellcheck source=quiz.sh
 source "${LIB_DIR}/quiz.sh"
 
-load_env "${REMOTE_BIN_DIR}/moodle-backup.env"
-
 if [[ $# -lt 2 ]]; then
     echo "Usage: run_quiz_php.sh MOODLE_ROOT command [args...]" >&2
     echo "Example: run_quiz_php.sh /var/www/moodle list" >&2
     exit 1
 fi
 
-MOODLE_ROOT="$(sanitize_env_value "$1")"
+load_env
+MOODLE_ROOT="$1"
 shift
-
-if [[ ! -d "${MOODLE_ROOT}" ]]; then
-    echo "ERROR: Moodle root not found: ${MOODLE_ROOT}" >&2
-    exit "${EXIT_CONFIG}"
-fi
+validate_env
 
 quiz_php "$@"

@@ -1,0 +1,128 @@
+[
+  {
+    "id": "GUARD-01",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"count\":0}\n",
+    "expected": "zero"
+  },
+  {
+    "id": "GUARD-02",
+    "rc": 75,
+    "stdout": "{\"ok\":true,\"count\":1}\n",
+    "expected": "wait"
+  },
+  {
+    "id": "GUARD-03",
+    "rc": 75,
+    "stdout": "{\"ok\":true,\"count\":2}\n",
+    "expected": "wait"
+  },
+  {
+    "id": "GUARD-04",
+    "rc": 75,
+    "stdout": "{\"ok\":true,\"count\":0}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-05",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"count\":1}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-06",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"count\":false}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-07",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"count\":\"0\"}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-08",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"count\":0.0}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-09",
+    "rc": 75,
+    "stdout": "{\"ok\":true,\"count\":-1}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-10",
+    "rc": 6,
+    "stdout": "{\"ok\":true,\"count\":0}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-11",
+    "rc": 124,
+    "stdout": "{\"ok\":true,\"count\":0}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-12",
+    "rc": 0,
+    "stdout": "{\"ok\":1,\"count\":0}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-13",
+    "rc": 0,
+    "stdout": "{\"ok\":true}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-14",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"count\":0,\"reason\":\"GUARD_FAILED\"}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-15",
+    "rc": 6,
+    "stdout": "{\"ok\":false,\"reason\":\"DATABASE_UNAVAILABLE\"}\n",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-16",
+    "rc": 0,
+    "stdout": "",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-17",
+    "rc": 0,
+    "stdout": "{}{}",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-18",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"count\":1,\"count\":0}",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-19",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"count\":0e0}",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-20",
+    "rc": 75,
+    "stdout": "warning\n{\"ok\":true,\"count\":1}",
+    "expected": "abort"
+  },
+  {
+    "id": "GUARD-21",
+    "rc": 0,
+    "stdout": "[]",
+    "expected": "abort"
+  }
+]

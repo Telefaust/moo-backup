@@ -178,6 +178,14 @@ run_tar_gzip_progress() {
     report_progress "${step}" 100 "Complete ($(human_size "$(stat -c%s "${out}" 2>/dev/null || stat -f%z "${out}" 2>/dev/null || echo 0)"))"
 }
 
+# Shared by normal backups and pre-restore snapshots.
+dump_sql() {
+    local binary="$1" defaults="$2" name="$3"
+    shift 3
+    "$binary" "$defaults" "$@" --single-transaction --routines --triggers \
+        --quick --default-character-set=utf8mb4 "$name"
+}
+
 run_dump_gzip_progress() {
     local step="$1"
     local out="$2"
@@ -204,29 +212,26 @@ run_dump_gzip_progress() {
         ) &
         reader_pid=$!
 
-        "${dump_cmd}" \
-            --defaults-extra-file="${defaults_file}" \
-            --single-transaction \
-            --routines \
-            --triggers \
-            --quick \
-            --default-character-set=utf8mb4 \
-            "${dbname}" 2>/dev/null | \
+        local dump_err dump_rc
+        dump_err="$(mktemp)"
+        set +e
+        dump_sql "$dump_cmd" "--defaults-file=$defaults_file" "$dbname" 2>"${dump_err}" | \
             pv -f -n -s "${est_bytes}" 2>"${fifo}" | gzip > "${out}"
+        dump_rc=${PIPESTATUS[0]}
+        set -e
         wait "${reader_pid}" 2>/dev/null || true
         rm -f "${fifo}"
+        if [[ ${dump_rc} -ne 0 ]]; then
+            log_error "${dump_cmd} failed for ${dbname} (exit ${dump_rc}): $(head -n 5 "${dump_err}" | tr '\n' ' ')"
+            rm -f "${dump_err}"
+            return 1
+        fi
+        rm -f "${dump_err}"
     else
         est_compressed=$(( est_bytes / 3 ))
         [[ "${est_compressed}" -lt 1048576 ]] && est_compressed=1048576
         (
-            "${dump_cmd}" \
-                --defaults-extra-file="${defaults_file}" \
-                --single-transaction \
-                --routines \
-                --triggers \
-                --quick \
-                --default-character-set=utf8mb4 \
-                "${dbname}" | gzip > "${out}"
+            dump_sql "$dump_cmd" "--defaults-file=$defaults_file" "$dbname" | gzip > "${out}"
         ) &
         dump_pid=$!
         _monitor_gzip_file "${step}" "${out}" "${est_compressed}" "${dump_pid}"
@@ -240,7 +245,7 @@ estimate_database_bytes() {
     local dbname="$3"
     local raw
 
-    raw="$("${client}" --defaults-extra-file="${defaults_file}" -N -e \
+    raw="$("${client}" --defaults-file="${defaults_file}" -N -e \
         "SELECT COALESCE(SUM(data_length + index_length), 0)
          FROM information_schema.tables
          WHERE table_schema = '${dbname}'" 2>/dev/null || echo 0)"

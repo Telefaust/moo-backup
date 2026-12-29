@@ -28,6 +28,13 @@ class ConnectionProfile:
     storage_path: str = "/home/user/moobackup"
     archive_path: str = ""
     remote_bin: str = "~/moobackup/bin"
+    # Optional extra components (neighbor application); empty = not backed up.
+    extra_db: str = ""
+    extra_db_host: str = ""
+    extra_db_user: str = ""
+    extra_db_password: str = ""
+    extra_code: str = ""
+    extra_data: str = ""
 
     def validate(self) -> list[str]:
         missing: list[str] = []
@@ -65,6 +72,12 @@ class ProfileStore:
                 storage_path=item.get("storage_path", ""),
                 archive_path=item.get("archive_path", ""),
                 remote_bin=item.get("remote_bin", "~/moobackup/bin"),
+                extra_db=item.get("extra_db", ""),
+                extra_db_host=item.get("extra_db_host", ""),
+                extra_db_user=item.get("extra_db_user", ""),
+                extra_db_password=item.get("extra_db_password", ""),
+                extra_code=item.get("extra_code", ""),
+                extra_data=item.get("extra_data", ""),
             )
         if active_id and active_id not in profiles and profiles:
             active_id = next(iter(profiles))

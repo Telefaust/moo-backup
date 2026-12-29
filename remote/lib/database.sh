@@ -10,20 +10,20 @@ mysql_client_binary() {
 }
 
 create_mysql_defaults_file() {
-    MYSQL_DEFAULTS_FILE="$(mktemp)"
-    chmod 600 "${MYSQL_DEFAULTS_FILE}"
-    cat > "${MYSQL_DEFAULTS_FILE}" <<EOF
-[client]
-host=${MOODLE_CFG_dbhost}
-user=${MOODLE_CFG_dbuser}
-password=${MOODLE_CFG_dbpass}
-EOF
+    MYSQL_DEFAULTS_FILE="$(mktemp)" || exit "$EXIT_DATABASE"
+    printf '%s' "$MOODLE_CFG_dbpass" |
+        python3 -I -B "$LIB_DIR/db_options.py" write "$MOODLE_CFG_dbhost" "$MOODLE_CFG_dbuser" \
+            "$MOODLE_CFG_dbport" "$MOODLE_CFG_dbsocket" > "$MYSQL_DEFAULTS_FILE" || exit "$EXIT_DATABASE"
 }
 
 remove_mysql_defaults_file() {
     if [[ -n "${MYSQL_DEFAULTS_FILE}" && -f "${MYSQL_DEFAULTS_FILE}" ]]; then
         rm -f "${MYSQL_DEFAULTS_FILE}"
         MYSQL_DEFAULTS_FILE=""
+    fi
+    if [[ -n "${EXTRA_MYSQL_DEFAULTS_FILE}" && -f "${EXTRA_MYSQL_DEFAULTS_FILE}" ]]; then
+        rm -f "${EXTRA_MYSQL_DEFAULTS_FILE}"
+        EXTRA_MYSQL_DEFAULTS_FILE=""
     fi
 }
 

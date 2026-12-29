@@ -18,7 +18,12 @@ backup_moodledata() {
     local parent name
     parent="$(dirname "${MOODLE_CFG_dataroot}")"
     name="$(basename "${MOODLE_CFG_dataroot}")"
-    local -a excludes=()
+    # Match only root entries. Keep ordinary files with these names in subdirectories.
+    local -a excludes=(--anchored --no-wildcards-match-slash
+        '--exclude=*/.moo-operation.lock' '--exclude=*/.quiz-start.lock'
+        '--exclude=*/backup-notice.json' '--exclude=*/.backup-notice.*'
+        '--exclude=*/climaintenance.html' '--exclude=*/.moo-maintenance.*'
+        --no-anchored --wildcards-match-slash)
     local ex
 
     if [[ "${BACKUP_FULL}" != "true" ]]; then
@@ -27,7 +32,7 @@ backup_moodledata() {
         done < <(moodledata_excludes)
         log_info "Archiving moodledata (standard, excluding volatile dirs)..."
     else
-        log_info "Archiving moodledata (full, no exclusions)..."
+        log_info "Archiving moodledata (full, excluding coordination files)..."
     fi
 
     run_tar_gzip_progress "moodledata" "${out}" "${parent}" "${name}" "${excludes[@]}"
@@ -37,13 +42,18 @@ simulate_backup_data() {
     ERROR_STEP="simulate_backup_data"
     local delay="${BACKUP_SIMULATE_SECONDS:-5}"
     log_warn "Simulate mode: skipping database, code and moodledata (${delay}s stand-in delay)"
-    report_progress "database" 0 "Simulated"
-    report_progress "moodlecode" 0 "Simulated"
-    report_progress "moodledata" 0 "Simulated"
+    local -a steps=(database moodlecode moodledata)
+    local step
+    while IFS= read -r step; do
+        [[ -n "${step}" ]] && steps+=("${step}")
+    done < <(extra_steps)
+    for step in "${steps[@]}"; do
+        report_progress "${step}" 0 "Simulated"
+    done
     sleep "${delay}"
-    report_progress "database" 100 "Simulated"
-    report_progress "moodlecode" 100 "Simulated"
-    report_progress "moodledata" 100 "Simulated"
+    for step in "${steps[@]}"; do
+        report_progress "${step}" 100 "Simulated"
+    done
     log_info "Simulate delay complete (${delay}s)"
 }
 
@@ -95,10 +105,10 @@ write_manifest() {
     "database.sql.gz",
     "moodlecode.tar.gz",
     "moodledata.tar.gz",
-    "contrib-plugins.txt",
+$(extra_components_json_lines)    "contrib-plugins.txt",
     "manifest.json",
     "RESTORE.md"
-  ]
+  ]$(extra_manifest_json)
 }
 EOF
     log_info "Manifest written"
@@ -123,7 +133,7 @@ EOF
 
 backup_total_size() {
     local total=0 f size
-    for f in database.sql.gz moodlecode.tar.gz moodledata.tar.gz; do
+    for f in "$@"; do
         if [[ -f "${BACKUP_DIR}/${f}" ]]; then
             size="$(stat -c%s "${BACKUP_DIR}/${f}" 2>/dev/null || stat -f%z "${BACKUP_DIR}/${f}" 2>/dev/null || echo 0)"
             total=$(( total + size ))
@@ -139,13 +149,19 @@ finalize_backup() {
     write_manifest
     copy_restore_readme
 
-    local total elapsed
-    total="$(backup_total_size)"
+    local total elapsed f
+    local -a archives=(database.sql.gz moodlecode.tar.gz moodledata.tar.gz)
+    while IFS= read -r f; do
+        archives+=("$f")
+    done < <(extra_files)
+    total="$(backup_total_size "${archives[@]}")"
     elapsed=$(( $(date +%s) - BACKUP_START_EPOCH ))
-    report_progress "complete" 100 "Backup finished"
-
-    log_info "Backup complete in ${elapsed}s"
+    log_info "Archive prepared in ${elapsed}s"
     log_info "Backup directory: ${BACKUP_DIR}"
     log_info "Total size: $(human_size "${total}")"
-    log_info "Components: database.sql.gz, moodlecode.tar.gz, moodledata.tar.gz, contrib-plugins.txt, manifest.json"
+    local components=""
+    for f in "${archives[@]}" contrib-plugins.txt manifest.json RESTORE.md; do
+        components+="${f}, "
+    done
+    log_info "Components: ${components%, }"
 }

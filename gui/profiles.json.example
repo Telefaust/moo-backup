@@ -11,7 +11,13 @@
       "location": "/var/www/moodle",
       "storage_path": "/home/scripter/moobackup",
       "archive_path": "D:\\Backups\\Moodle",
-      "remote_bin": "~/moobackup/bin"
+      "remote_bin": "~/moobackup/bin",
+      "extra_db": "",
+      "extra_db_host": "",
+      "extra_db_user": "",
+      "extra_db_password": "",
+      "extra_code": "",
+      "extra_data": ""
     }
   }
 }

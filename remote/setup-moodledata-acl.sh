@@ -13,6 +13,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${SCRIPT_DIR}/moodle-backup.env"
 
 BACKUP_USER=""
+WEB_USER=""
+LOCK_USERS=()
 DATAROOT=""
 MOODLE_ROOT=""
 CHECK_ONLY=false
@@ -29,6 +31,8 @@ quiz_backup.php can run as the backup user (no sudo).
 
 Options:
   --user USER           Backup account (default: current user)
+  --web-user USER       PHP worker: verify quiz start lock and marker reads
+  --lock-user USER      Additional operator: both locks read/write (repeatable)
   --dataroot PATH       Moodle dataroot directory
   --moodle-root PATH    Moodle code root (dataroot + bootstrap paths from config.php)
   --skip-cli-bootstrap  Do not apply write ACL on temp/cache/localcache/muc
@@ -40,7 +44,8 @@ Examples:
   sudo $0 --moodle-root /var/www/moodle --user scripter
   $0 --check-only --dataroot /data/moodata
 
-Full setup requires: setfacl, getfacl (package 'acl' on Debian/Ubuntu: apt install acl)
+On SMB, existing mount permissions are checked without applying POSIX ACL.
+Local setup requires: setfacl, getfacl (package 'acl' on Debian/Ubuntu: apt install acl)
 EOF
 }
 
@@ -72,6 +77,8 @@ parse_args() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --user)        BACKUP_USER="$2"; shift 2 ;;
+            --web-user)    WEB_USER="$2"; shift 2 ;;
+            --lock-user)   LOCK_USERS+=("$2"); shift 2 ;;
             --dataroot)    DATAROOT="$2"; shift 2 ;;
             --moodle-root) MOODLE_ROOT="$2"; shift 2 ;;
             --skip-cli-bootstrap) SKIP_CLI_BOOTSTRAP=true; shift ;;
@@ -154,14 +161,14 @@ check_acl_tools() {
 
 check_acl_filesystem() {
     local target="$1"
-    local probe="${target}/.moobackup_acl_fs_probe"
+    local probe
 
     if [[ ! -d "${target}" ]]; then
         log_error "Directory not found: ${target}"
         return 1
     fi
 
-    if ! touch "${probe}" 2>/dev/null; then
+    if ! probe=$(mktemp "$target/.backup-notice.acl.XXXXXXXX"); then
         log_error "Cannot create probe file in ${target} (run as root?)"
         return 1
     fi
@@ -245,8 +252,7 @@ check_cli_bootstrap_access() {
             log_warn "  ${dir}: missing (skipped)"
             continue
         fi
-        probe="${dir}/.moobackup_cli_bootstrap_probe_$$"
-        if run_as_backup_user bash -c "echo test > '${probe}'" 2>/dev/null; then
+        if probe=$(run_as_backup_user mktemp "$dir/.moobackup_cli_bootstrap_probe.XXXXXXXX"); then
             run_as_backup_user rm -f "${probe}"
             log_info "  write ${dir}: OK"
         else
@@ -298,6 +304,67 @@ run_acl_preflight() {
     check_acl_filesystem "${DATAROOT}"
 }
 
+setup_site_locks() {
+    local file user
+    for file in "$DATAROOT/.moo-operation.lock" "$DATAROOT/.quiz-start.lock"; do
+        [[ ! -L "$file" && ( ! -e "$file" || -f "$file" ) ]] || return 1
+        # Do not replace an existing inode or change shared lock ownership.
+        if [[ ! -e "$file" ]]; then (umask 077; set -C; : > "$file"); fi
+        for user in "$BACKUP_USER" "${LOCK_USERS[@]}"; do
+            setfacl -m "u:$user:rw" "$file"
+        done
+    done
+    if [[ -n "$WEB_USER" ]] && ! ( BACKUP_USER="$WEB_USER"; run_as_backup_user test -r "$DATAROOT/.quiz-start.lock" ); then
+        setfacl -m "u:$WEB_USER:r" "$DATAROOT/.quiz-start.lock"
+    fi
+}
+
+check_site_locks() {
+    local target="$1" file user
+    for file in "$target/.moo-operation.lock" "$target/.quiz-start.lock"; do
+        if [[ -L "$file" || ! -f "$file" ]]; then log_error "Invalid or missing lock: $file"; return 1; fi
+        for user in "$BACKUP_USER" "${LOCK_USERS[@]}"; do
+            if ! ( BACKUP_USER="$user"; run_as_backup_user test -r "$file" && run_as_backup_user test -w "$file" ); then
+                log_error "$user needs read/write access to $file"
+                return 1
+            fi
+        done
+    done
+    if [[ -n "$WEB_USER" ]] && ! ( BACKUP_USER="$WEB_USER"; run_as_backup_user test -r "$target/.quiz-start.lock" ); then
+        log_error "PHP user $WEB_USER cannot read .quiz-start.lock"
+        return 1
+    fi
+    local helper="$SCRIPT_DIR/lib/site_fs.py"
+    run_as_backup_user python3 -I "$helper" probe "$target" || return 1
+    # Check contention and subsequent successful acquisition on the same inode.
+    if ! run_as_backup_user bash -s -- "$target" "$helper" <<'PROBE'
+set -eu
+probe=$(mktemp "$1/.backup-notice.probe.XXXXXXXX")
+trap 'rm -f -- "$probe"' EXIT
+exec 9>>"$probe"
+python3 -I "$2" lock "$1" 9
+check() {
+    php -r '$f=fopen($argv[1], "r"); exit($f && (int)flock($f, LOCK_SH | LOCK_NB) === (int)$argv[2] ? 0 : 1);' "$probe" "$1"
+}
+check 0
+exec 9>&-
+check 1
+PROBE
+    then
+        log_error "Failed PHP/Bash lock check"
+        return 1
+    fi
+    if [[ -n "$WEB_USER" ]]; then
+        local marker token status=0
+        marker="$target/.backup-notice.probe.$(cat /proc/sys/kernel/random/uuid)" || return 1
+        token=$(printf ready | run_as_backup_user python3 -I "$helper" publish "$marker") || return 1
+        ( BACKUP_USER="$WEB_USER"; run_as_backup_user php -r 'exit(file_get_contents($argv[1]) === "ready" ? 0 : 1);' "$marker" ) || status=1
+        run_as_backup_user python3 -I "$helper" remove "$marker" "$token" || return 1
+        if ((status)); then log_error "$WEB_USER cannot read published marker"; return 1; fi
+    fi
+    log_info "Lock permissions, atomic publication and PHP/Bash flock: OK"
+}
+
 run_check_only() {
     log_info "Check-only mode — verifying effective access for ${BACKUP_USER}"
 
@@ -309,6 +376,7 @@ run_check_only() {
 
     local ok=true
     check_backup_user_access "${DATAROOT}" || ok=false
+    check_site_locks "$DATAROOT" || ok=false
     if [[ "${SKIP_CLI_BOOTSTRAP}" != "true" ]]; then
         check_cli_bootstrap_access || ok=false
     fi
@@ -316,7 +384,10 @@ run_check_only() {
         log_info "Permission check passed"
         exit 0
     fi
-    print_reminder
+    case "$fs" in
+        cifs|smb3) log_error "Check SMB mount uid/gid, modes and share permissions" ;;
+        *) print_reminder ;;
+    esac
     exit 1
 }
 
@@ -340,13 +411,13 @@ check_backup_user_access() {
         ok=false
     fi
 
-    local probe="${target}/.moobackup_acl_write_probe"
-    if run_as_backup_user bash -c "echo test > '${probe}'" 2>/dev/null; then
+    local probe
+    if probe=$(run_as_backup_user mktemp "$target/.backup-notice.probe.XXXXXXXX"); then
         run_as_backup_user rm -f "${probe}"
         log_info "  create file in dataroot (maintenance mode): OK"
     else
         log_warn "  create file in dataroot (maintenance mode): DENIED"
-        log_warn "  Maintenance mode will be skipped during backup until this is fixed"
+        log_warn "  Fix dataroot write permissions before running backup"
         ok=false
     fi
 
@@ -362,10 +433,32 @@ main() {
     load_defaults
     resolve_dataroot
     require_backup_user
+    local account
+    for account in "$WEB_USER" "${LOCK_USERS[@]}"; do
+        if [[ -n "$account" ]]; then id "$account" >/dev/null || exit 1; fi
+    done
 
     log_info "Backup user: ${BACKUP_USER}"
     log_info "Moodle dataroot: ${DATAROOT}"
 
+    local fs
+    fs=$(findmnt -n -o FSTYPE -T "$DATAROOT") || exit 1
+    case "$fs" in
+        cifs|smb3)
+            log_info "SMB: checking mount permissions without chmod or POSIX ACL"
+            if [[ $CHECK_ONLY != true ]]; then
+                ( run_as_backup_user bash -c '
+                    set -euC
+                    for name in .moo-operation.lock .quiz-start.lock; do
+                        file="$1/$name"
+                        [[ ! -L "$file" ]] || exit 1
+                        if [[ ! -e "$file" ]]; then : > "$file"; fi
+                    done
+                ' bash "$DATAROOT" ) || exit 1
+            fi
+            run_check_only
+            ;;
+    esac
     if [[ "${CHECK_ONLY}" == "true" ]]; then
         run_check_only
     fi
@@ -382,10 +475,12 @@ main() {
 
     apply_acls "${DATAROOT}"
     apply_cli_bootstrap_acls
+    setup_site_locks
     show_effective_acl "${DATAROOT}"
 
     local ok=true
     check_backup_user_access "${DATAROOT}" || ok=false
+    check_site_locks "$DATAROOT" || ok=false
     if [[ "${SKIP_CLI_BOOTSTRAP}" != "true" ]]; then
         check_cli_bootstrap_access || ok=false
     fi

@@ -12,3 +12,8 @@
 *.md   text eol=lf
 *.json text eol=lf
 *.txt  text eol=lf
+coordination/VERSION text eol=lf
+moodle-plugin/**/*.css text eol=lf
+/LICENSE text eol=lf
+*.yml text eol=lf
+.gitignore text eol=lf

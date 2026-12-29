@@ -185,7 +185,7 @@ if ($mode === '--get') {
     exit(0);
 }
 
-if ($mode === '--shell') {
+if ($mode === '--shell' || $mode === '--shell-metadata') {
     $map = [
         'dbhost' => 'MOODLE_CFG_dbhost',
         'dbname' => 'MOODLE_CFG_dbname',
@@ -200,6 +200,9 @@ if ($mode === '--shell') {
     ];
 
     foreach ($map as $src => $var) {
+        if ($mode === '--shell-metadata' && in_array($src, ['dbhost', 'dbname', 'dbuser', 'dbpass'], true)) {
+            continue;
+        }
         echo $var . '=' . escapeshellarg($config[$src] ?? '') . "\n";
     }
     exit(0);

@@ -1,0 +1,134 @@
+[
+  {
+    "id": "ENV-01",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "ready"
+  },
+  {
+    "id": "ENV-02",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"cifs\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":true,\"enabled_applicable\":true},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "ready"
+  },
+  {
+    "id": "ENV-03",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":true,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-04",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0-rc.3\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-05",
+    "rc": 0,
+    "stdout": "{\"ok\":false,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-06",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/other\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-07",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":null,\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-08",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":false,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-09",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":false,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-10",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":true,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-11",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":false,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-12",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":false,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-13",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":\"ADMIN_MAINTENANCE\"}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-14",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-15",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026061102,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-16",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":false}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-17",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":\"2026122900\",\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-18",
+    "rc": 0,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":false,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-19",
+    "rc": 6,
+    "stdout": "{\"ok\":true,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":true,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":null}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-20",
+    "rc": 6,
+    "stdout": "{\"ok\":false,\"protocol\":1,\"library_version\":\"1.0.0\",\"dataroot\":\"/srv/fixture/data\",\"filesystem\":\"ext4\",\"flock_available\":true,\"locks_accessible\":true,\"marker_publication\":true,\"quizaccess_backupnotice_installed\":true,\"notice_enabled\":false,\"admin_maintenance\":false,\"plugins\":{\"local_backupnotice\":{\"versiondisk\":2026122400,\"versiondb\":2026122400,\"installed_and_upgraded\":true,\"enabled\":null,\"enabled_applicable\":false},\"quizaccess_backupnotice\":{\"versiondisk\":2026122900,\"versiondb\":2026122900,\"installed_and_upgraded\":true,\"enabled\":true}},\"reason\":\"NOTICE_DISABLED\"}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-21",
+    "rc": 6,
+    "stdout": "{\"ok\":false,\"reason\":\"DATABASE_UNAVAILABLE\"}\n",
+    "expected": "reject"
+  },
+  {
+    "id": "ENV-22",
+    "rc": 1,
+    "stdout": "",
+    "expected": "reject"
+  }
+]

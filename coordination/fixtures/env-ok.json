@@ -1,0 +1,29 @@
+{
+  "ok": true,
+  "protocol": 1,
+  "library_version": "1.0.0",
+  "dataroot": "/srv/fixture/data",
+  "filesystem": "ext4",
+  "flock_available": true,
+  "locks_accessible": true,
+  "marker_publication": true,
+  "quizaccess_backupnotice_installed": true,
+  "notice_enabled": true,
+  "admin_maintenance": false,
+  "plugins": {
+    "local_backupnotice": {
+      "versiondisk": 2026122400,
+      "versiondb": 2026122400,
+      "installed_and_upgraded": true,
+      "enabled": null,
+      "enabled_applicable": false
+    },
+    "quizaccess_backupnotice": {
+      "versiondisk": 2026122900,
+      "versiondb": 2026122900,
+      "installed_and_upgraded": true,
+      "enabled": true
+    }
+  },
+  "reason": null
+}

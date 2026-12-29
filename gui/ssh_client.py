@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
+import shlex
 import shutil
 import stat
 import threading
@@ -11,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable
 
 import paramiko
+from restore.restore_components import inventory
 
 LogCallback = Callable[[str], None]
 ProgressCallback = Callable[[int, str], None]
@@ -111,6 +114,37 @@ class SSHClient:
         code = stdout.channel.recv_exit_status()
         return out, err, code
 
+    def exec_restore(
+        self, command: str, values: list[str], on_line: LogCallback,
+        select_url_settings: Callable[[str], str] | None = None,
+    ) -> int:
+        payload = b"".join(v.encode("utf-8") + b"\0" for v in values)
+        return self.exec_without_pty(command, on_line, payload, select_url_settings)
+
+    def exec_without_pty(
+        self, command: str, on_line: LogCallback, payload: bytes = b"",
+        select_url_settings: Callable[[str], str] | None = None,
+    ) -> int:
+        # Never allocate a PTY here. A terminal could echo the credentials.
+        with self._ensure().get_transport().open_session() as channel:
+            channel.set_combine_stderr(True)
+            channel.exec_command(command)
+            if payload:
+                channel.sendall(payload)
+            if select_url_settings is None:
+                channel.shutdown_write()
+            with channel.makefile("rb") as output:
+                for line in output:
+                    line = line.decode("utf-8", errors="replace").rstrip()
+                    if select_url_settings is not None and line.startswith("@URL_SETTINGS|"):
+                        selection = select_url_settings(line.split("|", 1)[1])
+                        channel.sendall((selection + "\n").encode("ascii"))
+                        channel.shutdown_write()
+                        select_url_settings = None
+                    else:
+                        on_line(line)
+            return channel.recv_exit_status()
+
     def exec_stream(
         self,
         command: str,
@@ -120,46 +154,42 @@ class SSHClient:
         client = self._ensure()
 
         def _run() -> None:
-            _, stdout, stderr = client.exec_command(command, get_pty=True)
-            channel = stdout.channel
-
-            while not channel.exit_status_ready():
-                if channel.recv_ready():
-                    data = channel.recv(4096).decode("utf-8", errors="replace")
-                    for line in data.splitlines():
-                        on_line(line)
-                if channel.recv_stderr_ready():
-                    data = channel.recv_stderr(4096).decode("utf-8", errors="replace")
-                    for line in data.splitlines():
-                        on_line(line)
-
-            while channel.recv_ready():
-                data = channel.recv(4096).decode("utf-8", errors="replace")
-                for line in data.splitlines():
-                    on_line(line)
-
-            code = channel.recv_exit_status()
-            if on_done:
-                on_done(code)
+            code = -1
+            try:
+                _, stdout, _ = client.exec_command(command, get_pty=True)
+                channel = stdout.channel
+                channel.set_combine_stderr(True)
+                # SSH packets can split any progress, JSON or diagnostic line.
+                for raw in stdout:
+                    on_line(raw.rstrip("\r\n"))
+                code = channel.recv_exit_status()
+            except (OSError, EOFError, paramiko.SSHException, UnicodeError):
+                on_line("SSH stream interrupted. Check the server log.")
+            finally:
+                if on_done:
+                    on_done(code)
 
         thread = threading.Thread(target=_run, daemon=True)
         thread.start()
         return thread
 
     def expand_path(self, path: str) -> str:
-        """Expand ~ and env vars on the remote host."""
-        quoted = path.replace("'", "'\"'\"'")
-        out, err, code = self.exec(f"bash -lc 'echo {quoted}'")
-        if code != 0:
-            raise RuntimeError(f"Failed to expand path {path!r}: {err or out}")
-        lines = [line.strip().replace("\r", "") for line in out.splitlines() if line.strip()]
-        if not lines:
+        """Expand a home or environment prefix without evaluating shell expressions."""
+        if not path or any(c in path for c in "\r\n\0"):
+            raise ValueError("Invalid remote path")
+        match = re.match(r"^(~|\$[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})(?=/|$)", path, re.ASCII)
+        if not match:
             return path
-        return lines[-1]
+        prefix = match[0] if match[0] != "~" else "$HOME"
+        out, _, code = self.exec("bash -lc " + shlex.quote(f'printf "%s\\n" "{prefix}"'))
+        lines = out.splitlines()
+        if code or not lines or not lines[-1].startswith("/"):
+            raise RuntimeError("Cannot expand remote path prefix")
+        return lines[-1].rstrip("/") + path[match.end():] or "/"
 
     def mkdir_p(self, remote_path: str) -> None:
         expanded = self.expand_path(remote_path)
-        _, err, code = self.exec(f'mkdir -p "{expanded}"')
+        _, err, code = self.exec(f'mkdir -p -- {shlex.quote(expanded)}')
         if code != 0:
             raise RuntimeError(f"mkdir failed for {expanded}: {err}")
 
@@ -189,7 +219,7 @@ class SSHClient:
     @staticmethod
     def _normalize_text_upload(local: Path) -> Path:
         """Ensure shell/PHP scripts use Unix LF line endings before upload."""
-        if local.suffix not in (".sh", ".php"):
+        if local.suffix not in (".sh", ".php", ".py"):
             return local
         text = local.read_text(encoding="utf-8")
         normalized = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -326,6 +356,17 @@ class SSHClient:
             sftp.close()
 
     BACKUP_COMPONENTS = ("database.sql.gz", "moodlecode.tar.gz", "moodledata.tar.gz")
+    EXTRA_COMPONENTS = ("extrabase.sql.gz", "extracode.tar.gz", "extradata.tar.gz")
+
+    def restore_inventory(self, archive: str) -> tuple[str, dict[str, str]]:
+        folder = self.expand_path(archive)
+        with self._sftp() as sftp:
+            present = {entry.filename for entry in sftp.listdir_attr(folder)
+                       if stat.S_ISREG(entry.st_mode or 0)}
+            if "manifest.json" not in present:
+                raise ValueError("Missing or invalid manifest.json")
+            with sftp.open(str(PurePosixPath(folder) / "manifest.json"), "rb") as stream:
+                return folder, inventory(stream.read(), present)
 
     def list_backup_dirs(self, storage_path: str) -> list[dict]:
         expanded = self.expand_path(storage_path)
@@ -334,15 +375,19 @@ class SSHClient:
             '[ -f "$d/database.sql.gz" ] && sz=$((sz + $(stat -c%s "$d/database.sql.gz" 2>/dev/null || echo 0))); '
             '[ -f "$d/moodlecode.tar.gz" ] && sz=$((sz + $(stat -c%s "$d/moodlecode.tar.gz" 2>/dev/null || echo 0))); '
             '[ -f "$d/moodledata.tar.gz" ] && sz=$((sz + $(stat -c%s "$d/moodledata.tar.gz" 2>/dev/null || echo 0))); '
+            'ex=0; '
+            'for f in extrabase.sql.gz extracode.tar.gz extradata.tar.gz; do '
+            '[ -f "$d/$f" ] && { ex=1; sz=$((sz + $(stat -c%s "$d/$f" 2>/dev/null || echo 0))); }; '
+            'done; '
         )
         cmd = (
-            f'for d in "{expanded}"/*/; do '
+            f'for d in {shlex.quote(expanded)}/*/; do '
             f'[ -d "$d" ] || continue; '
             f'b=$(basename "$d"); '
             f'case "$b" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_*) '
             f'{size_expr} '
             f'err=0; [ -f "$d/backup.error.log" ] && err=1; '
-            f'echo "$b|$sz|$err"; '
+            f'echo "$b|$sz|$err|$ex"; '
             f';; esac; done | sort -r'
         )
         out, _, _ = self.exec(cmd)
@@ -354,19 +399,20 @@ class SSHClient:
                     "name": parts[0],
                     "size": int(parts[1] or 0),
                     "has_error": parts[2] == "1",
+                    "has_extra": len(parts) > 3 and parts[3] == "1",
                 })
         return result
 
     def delete_remote_backup(self, storage_path: str, name: str) -> None:
         expanded = self.expand_path(f"{storage_path.rstrip('/')}/{name}")
-        _, err, code = self.exec(f'rm -rf "{expanded}"')
+        _, err, code = self.exec(f'rm -rf -- {shlex.quote(expanded)}')
         if code != 0:
             raise RuntimeError(err or f"Failed to delete {expanded}")
 
     @staticmethod
     def backup_dir_size(path: Path) -> int:
         total = 0
-        for name in SSHClient.BACKUP_COMPONENTS:
+        for name in SSHClient.BACKUP_COMPONENTS + SSHClient.EXTRA_COMPONENTS:
             component = path / name
             if component.is_file():
                 total += component.stat().st_size
@@ -384,19 +430,58 @@ class SSHClient:
         remote_bin: str,
         location: str,
         storage: str,
+        extra: dict[str, str] | None = None,
     ) -> None:
-        expanded = self.expand_path(remote_bin)
-        location = location.strip().replace("\r", "")
-        storage = storage.strip().replace("\r", "")
-        content = (
-            f"BACKUPER_LOCATION={location}\n"
-            f"BACKUPER_STORAGE_PATH={storage}\n"
-        )
-        tmp = Path(os.environ.get("TEMP", "/tmp")) / "moodle-backup.env"
-        tmp.write_text(content, encoding="utf-8", newline="\n")
-        self.upload_file(tmp, f"{expanded}/moodle-backup.env")
-        self.exec(f'chmod 600 "{expanded}/moodle-backup.env" && sed -i "s/\\r$//" "{expanded}/moodle-backup.env"')
-        tmp.unlink(missing_ok=True)
+        allowed = {
+            "BACKUPER_EXTRA_DB", "BACKUPER_EXTRA_DB_HOST", "BACKUPER_EXTRA_DB_USER",
+            "BACKUPER_EXTRA_DB_PASS", "BACKUPER_EXTRA_CODE", "BACKUPER_EXTRA_DATA",
+        }
+        if extra and not allowed.issuperset(extra):
+            raise ValueError("Unknown Extra setting")
+        values = {"BACKUPER_LOCATION": location, "BACKUPER_STORAGE_PATH": storage, **(extra or {})}
+        if any(c in v for v in [remote_bin, *values.values()] for c in "\0\r\n"):
+            raise ValueError("Multiline or NUL-containing settings are not supported")
+        for key in ("BACKUPER_LOCATION", "BACKUPER_STORAGE_PATH", "BACKUPER_EXTRA_CODE", "BACKUPER_EXTRA_DATA"):
+            if key in values:
+                values[key] = self.expand_path(values[key].strip())
+        payload = "".join(f"{key}={shlex.quote(value)}\n" for key, value in values.items()).encode()
+        directory = self.expand_path(remote_bin)
+        target = str(PurePosixPath(directory) / "moodle-backup.env")
+        staging = str(PurePosixPath(directory) / (".env-" + secrets.token_hex(16)))
+        temporary = staging + "/settings"
+
+        with self._sftp() as sftp:
+            self._sftp_mkdir_p(sftp, directory)
+            # Paramiko cannot request 0600 at open. Isolate even the empty file
+            # until its permissions have been set and checked.
+            sftp.mkdir(staging, mode=0o700)
+            pending = False
+            try:
+                if sftp.lstat(staging).st_mode != stat.S_IFDIR | 0o700:
+                    raise PermissionError("Expected a private staging directory (0700)")
+                with sftp.open(temporary, "wx") as stream:
+                    pending = True
+                    stream.chmod(0o600)
+                    if stream.stat().st_mode != stat.S_IFREG | 0o600:
+                        raise PermissionError("Cannot enforce 0600 for moodle-backup.env")
+                    stream.write(payload)
+                    stream.flush()
+                self._verify_env(sftp, temporary, len(payload))
+                sftp.posix_rename(temporary, target)
+                pending = False
+                self._verify_env(sftp, target, len(payload))
+            finally:
+                try:
+                    if pending:
+                        sftp.remove(temporary)
+                finally:
+                    sftp.rmdir(staging)
+
+    @staticmethod
+    def _verify_env(sftp: paramiko.SFTPClient, path: str, size: int) -> None:
+        attrs = sftp.lstat(path)
+        if attrs.st_mode != stat.S_IFREG | 0o600 or attrs.st_size != size:
+            raise OSError("Unexpected permissions or size for moodle-backup.env")
 
     def deploy_scripts(self, project_root: Path, remote_bin: str) -> None:
         expanded = self.expand_path(remote_bin)
@@ -417,6 +502,8 @@ class SSHClient:
         lib_dir = remote_src / "lib"
         for sh in sorted(lib_dir.glob("*.sh")):
             self.upload_file(sh, f"{expanded}/lib/{sh.name}")
+        for helper in ("site_fs.py", "backup_supervisor.py", "db_options.py"):
+            self.upload_file(lib_dir / helper, f"{expanded}/lib/{helper}")
         for php in sorted(lib_dir.glob("*.php")):
             self.upload_file(php, f"{expanded}/lib/{php.name}")
 
@@ -425,15 +512,19 @@ class SSHClient:
             self.upload_file(version_file, f"{expanded}/VERSION")
 
         self.upload_file(restore_src / "moodle-restore.sh", f"{expanded}/moodle-restore.sh")
+        self.upload_file(restore_src / "restore_components.py", f"{expanded}/restore_components.py")
+        self.upload_file(restore_src / "restore_state.py", f"{expanded}/restore_state.py")
+        self.upload_file(restore_src / "restore_files.py", f"{expanded}/restore_files.py")
+        self.upload_file(restore_src / "restore_config.py", f"{expanded}/restore_config.py")
+        self.upload_file(restore_src / "restore_access.py", f"{expanded}/restore_access.py")
+        self.upload_file(restore_src / "restore_urls.php", f"{expanded}/restore_urls.php")
         self.upload_file(restore_src / "RESTORE.md", f"{expanded}/RESTORE.md")
 
+        base = shlex.quote(expanded)
         _, err, code = self.exec(
-            f'chmod +x "{expanded}/moodle-backup.sh" '
-            f'"{expanded}/moodle-restore.sh" '
-            f'"{expanded}/setup-moodledata-acl.sh" '
-            f'"{expanded}/lib/run_quiz_php.sh" '
-            f'"{expanded}/lib/"*.sh && '
-            f'sed -i "s/\\r$//" "{expanded}"/*.sh "{expanded}/VERSION" "{expanded}/lib/"*.sh "{expanded}/lib/"*.php 2>/dev/null; true'
+            f'chmod +x -- {base}/moodle-backup.sh {base}/moodle-restore.sh '
+            f'{base}/setup-moodledata-acl.sh {base}/lib/*.sh && '
+            f'sed -i "s/\\r$//" {base}/*.sh {base}/VERSION {base}/lib/*.sh {base}/lib/*.php'
         )
         if code != 0:
             raise RuntimeError(f"chmod failed: {err}")
@@ -445,7 +536,7 @@ class SSHClient:
 
         expanded = self.expand_path(remote_bin)
         runner = f"{expanded}/lib/run_quiz_php.sh"
-        cmd = f'bash "{runner}" "{moodle_root}" list'
+        cmd = shlex.join(["bash", runner, moodle_root, "list"])
         out, err, code = self.exec(cmd)
         if code != 0:
             raise RuntimeError(err or out or "quiz_backup.php list failed")
@@ -477,7 +568,8 @@ class SSHClient:
                 continue
             size = SSHClient.backup_dir_size(entry)
             has_error = (entry / "backup.error.log").exists()
-            result.append({"name": name, "size": size, "has_error": has_error})
+            has_extra = any((entry / f).is_file() for f in SSHClient.EXTRA_COMPONENTS)
+            result.append({"name": name, "size": size, "has_error": has_error, "has_extra": has_extra})
         return result
 
     @staticmethod

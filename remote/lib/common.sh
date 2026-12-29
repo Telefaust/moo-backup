@@ -35,6 +35,25 @@ ERROR_STEP=""
 MAINTENANCE_ENABLED=false
 BACKUP_START_EPOCH=""
 MYSQL_DEFAULTS_FILE=""
+EXTRA_MYSQL_DEFAULTS_FILE=""
+
+# Optional extra components (neighbor application). Empty = not backed up.
+BACKUPER_EXTRA_DB=""
+BACKUPER_EXTRA_DB_HOST=""
+BACKUPER_EXTRA_DB_USER=""
+BACKUPER_EXTRA_DB_PASS=""
+BACKUPER_EXTRA_CODE=""
+BACKUPER_EXTRA_DATA=""
+
+json_escape() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\t'/\\t}"
+    s="${s//$'\r'/}"
+    s="${s//$'\n'/\\n}"
+    printf '%s' "$s"
+}
 
 sanitize_env_value() {
     local v="$1"
@@ -53,9 +72,20 @@ load_env() {
         set +a
     fi
 
-    MOODLE_ROOT="$(sanitize_env_value "${MOODLE_ROOT:-${BACKUPER_LOCATION:-}}")"
+    MOODLE_ROOT="${MOODLE_ROOT:-${BACKUPER_LOCATION:-}}"
+}
+
+validate_env() {
+    MOODLE_ROOT="$(sanitize_env_value "$MOODLE_ROOT")"
     BACKUPER_STORAGE_PATH="$(sanitize_env_value "${BACKUPER_STORAGE_PATH:-}")"
     MOOBACKUP_QUIZ_PHP="$(sanitize_env_value "${MOOBACKUP_QUIZ_PHP:-}")"
+    BACKUPER_EXTRA_DB="$(sanitize_env_value "${BACKUPER_EXTRA_DB:-}")"
+    BACKUPER_EXTRA_DB_HOST="$(sanitize_env_value "${BACKUPER_EXTRA_DB_HOST:-}")"
+    BACKUPER_EXTRA_DB_USER="$(sanitize_env_value "${BACKUPER_EXTRA_DB_USER:-}")"
+    BACKUPER_EXTRA_DB_PASS="${BACKUPER_EXTRA_DB_PASS:-}"
+    BACKUPER_EXTRA_DB_PASS="${BACKUPER_EXTRA_DB_PASS//$'\r'/}"
+    BACKUPER_EXTRA_CODE="$(sanitize_env_value "${BACKUPER_EXTRA_CODE:-}")"
+    BACKUPER_EXTRA_DATA="$(sanitize_env_value "${BACKUPER_EXTRA_DATA:-}")"
 
     if [[ -z "${MOODLE_ROOT}" || -z "${BACKUPER_STORAGE_PATH}" ]]; then
         echo "ERROR: MOODLE_ROOT/BACKUPER_LOCATION and BACKUPER_STORAGE_PATH must be set." >&2
@@ -73,40 +103,53 @@ load_env() {
     fi
 }
 
-parse_backup_args() {
+load_backup_settings() {
+    # Parse before sourcing so --help and malformed arguments need no config.
+    # Only explicitly supplied options override file settings.
+    local -A overrides=()
+    local key
     while [[ $# -gt 0 ]]; do
         case "$1" in
+            --simulate-seconds|--moodle-root|--storage)
+                if [[ $# -lt 2 || -z "${2:-}" || "$2" == -* ]]; then
+                    echo "ERROR: $1 requires a value" >&2
+                    exit "$EXIT_CONFIG"
+                fi
+                ;;
+        esac
+        case "$1" in
             --full)
-                BACKUP_FULL=true
+                overrides[BACKUP_FULL]=true
                 shift
                 ;;
             --simulate)
-                BACKUP_SIMULATE=true
+                overrides[BACKUP_SIMULATE]=true
                 shift
                 ;;
             --simulate-seconds)
-                BACKUP_SIMULATE_SECONDS="$2"
+                overrides[BACKUP_SIMULATE_SECONDS]="$2"
                 shift 2
                 ;;
             --force)
-                BACKUP_FORCE=true
+                overrides[BACKUP_FORCE]=true
                 shift
                 ;;
             --no-quiz-prep)
-                BACKUP_QUIZ_PREP=false
+                overrides[BACKUP_QUIZ_PREP]=false
                 shift
                 ;;
             --storage)
-                BACKUPER_STORAGE_PATH="$2"
+                overrides[BACKUPER_STORAGE_PATH]="$2"
                 shift 2
                 ;;
             --moodle-root)
-                MOODLE_ROOT="$2"
+                overrides[MOODLE_ROOT]="$2"
                 shift 2
                 ;;
             -h|--help)
                 echo "Usage: moodle-backup.sh [--full] [--simulate] [--simulate-seconds N]"
                 echo "       [--force] [--no-quiz-prep] [--storage PATH] [--moodle-root PATH]"
+                echo "       --marker-status | --clear-marker NAME CONFIRMATION"
                 exit "${EXIT_OK}"
                 ;;
             *)
@@ -116,10 +159,18 @@ parse_backup_args() {
         esac
     done
 
-    if [[ ! "${BACKUP_SIMULATE_SECONDS}" =~ ^[0-9]+$ ]] || [[ "${BACKUP_SIMULATE_SECONDS}" -lt 1 ]]; then
+    load_env
+    for key in "${!overrides[@]}"; do
+        printf -v "$key" '%s' "${overrides[$key]}"
+    done
+    validate_env
+
+    if [[ ! "${BACKUP_SIMULATE_SECONDS}" =~ ^[0-9]+$ ]] || [[ "$BACKUP_SIMULATE_SECONDS" =~ ^0+$ ]]; then
         echo "ERROR: --simulate-seconds must be a positive integer (got: ${BACKUP_SIMULATE_SECONDS})" >&2
         exit "${EXIT_CONFIG}"
     fi
+    # The manifest stores a JSON number, which must not have leading zeroes.
+    BACKUP_SIMULATE_SECONDS="${BACKUP_SIMULATE_SECONDS#"${BACKUP_SIMULATE_SECONDS%%[!0]*}"}"
 }
 
 init_backup_dirs() {
@@ -148,6 +199,10 @@ require_command() {
 }
 
 require_commands() {
+    require_command python3
+    require_command findmnt
+    require_command flock
+    require_command sha256sum
     require_command php
     require_command tar
     require_command gzip

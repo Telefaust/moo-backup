@@ -3,19 +3,38 @@
 from __future__ import annotations
 
 import json
+import shlex
+import re
 import sys
+import threading
+from datetime import datetime, timezone
 import tkinter as tk
 from tkinter import messagebox, scrolledtext, ttk
 
 from gui.config import BackuperConfig, PROJECT_ROOT
 from gui.profiles import ProfileStore
+from gui.restore_python import InstallDialog, ensure_dependency
 from gui.ssh_client import SSHClient
 from gui.version import get_version
+from restore.restore_components import AVAILABLE, FILES, LABELS
 from gui.ui.settings_dialog import SettingsDialog
 
 
+DB_FIELDS = ("host", "name", "user", "password")
+MOODLE_COMPONENTS = {"database", "moodlecode", "moodledata"}
+SSLPROXY_MODES = ("auto", "local", "archive", "direct", "tls")
+REVERSEPROXY_MODES = ("auto", "on", "off")
+
+
 class RestoreDialog(tk.Toplevel):
-    def __init__(self, parent: tk.Misc, default_webroot: str, default_dataroot: str) -> None:
+    def __init__(
+        self,
+        parent: tk.Misc,
+        default_webroot: str,
+        default_dataroot: str,
+        inventory: dict[str, str],
+        previous: dict | None = None,
+    ) -> None:
         super().__init__(parent)
         self.title("Restore — credentials")
         self.resizable(False, False)
@@ -24,37 +43,193 @@ class RestoreDialog(tk.Toplevel):
         frame = ttk.Frame(self, padding=12)
         frame.grid(row=0, column=0, sticky="nsew")
 
+        previous = previous or {}
+        has_extra = any(k.startswith("extra") for k in inventory)
         rows = [
             ("Restore user (SSH login):", "login", ""),
             ("Password:", "password", ""),
             ("Webroot:", "webroot", default_webroot),
             ("Moodledata:", "dataroot", default_dataroot),
         ]
+        if has_extra:
+            rows.extend([("Extra code (blank = original):", "extra_code", ""),
+                         ("Extra data (blank = original):", "extra_data", "")])
         self.vars: dict[str, tk.StringVar] = {}
         for i, (label, key, default) in enumerate(rows):
             ttk.Label(frame, text=label).grid(row=i, column=0, sticky="w", pady=4)
-            var = tk.StringVar(value=default)
+            var = tk.StringVar(value=previous.get(key, default))
             show = "*" if key == "password" else None
             entry = ttk.Entry(frame, textvariable=var, width=40, show=show)
             entry.grid(row=i, column=1, sticky="ew", pady=4, padx=(8, 0))
             self.vars[key] = var
 
+        db = ttk.LabelFrame(frame, text="Database overrides (blank = automatic)", padding=6)
+        db.grid(row=len(rows), column=0, columnspan=2, sticky="ew", pady=6)
+        for column, title in enumerate(("Moodle", "Extra") if has_extra else ("Moodle",), 1):
+            ttk.Label(db, text=title).grid(row=0, column=column)
+            for row, field in enumerate(DB_FIELDS, 1):
+                if column == 1:
+                    ttk.Label(db, text=field.title()).grid(row=row, column=0, sticky="w")
+                key = title.lower() + "_" + field
+                var = tk.StringVar(value=previous.get(key, ""))
+                self.vars[key] = var
+                ttk.Entry(db, textvariable=var, width=23, show="*" if field == "password" else "").grid(
+                    row=row, column=column, padx=4, pady=2)
+        what = ttk.LabelFrame(frame, text="Restore components", padding=10)
+        what.grid(row=0, column=2, rowspan=len(rows) + 1, sticky="nsew", padx=(12, 0))
+        self.components = {}
+        for i, (key, status) in enumerate(inventory.items()):
+            available = status == AVAILABLE
+            var = tk.BooleanVar(value=available and key in previous.get("components", inventory))
+            self.components[key] = var
+            option = ttk.Checkbutton(what, text=LABELS[key], variable=var, command=self._selection_changed)
+            option.grid(row=i * 2, column=0, sticky="w", pady=(3, 0))
+            if not available:
+                option.state(["disabled"])
+            ttk.Label(what, text=f"{FILES[key]} — {status}",
+                      foreground="#257044" if available else "#a33020").grid(
+                          row=i * 2 + 1, column=0, sticky="w", padx=(20, 0), pady=(0, 4))
+        if not any(status == AVAILABLE for status in inventory.values()):
+            ttk.Label(what, text="No components available for restore.").grid(sticky="w", pady=6)
+
+        access = ttk.LabelFrame(frame, text="Moodle access", padding=6)
+        access.grid(row=len(rows) + 1, column=0, columnspan=3, sticky="ew", pady=6)
+        access.columnconfigure(1, weight=1)
+        self.vars["new_url"] = tk.StringVar(value=previous.get("new_url", ""))
+        ttk.Label(access, text="New site URL (optional):").grid(row=0, column=0, sticky="w")
+        self.new_url = ttk.Entry(access, textvariable=self.vars["new_url"])
+        self.new_url.grid(row=0, column=1, sticky="ew", padx=(8, 0), pady=2)
+        self.proxy_fields = []
+        for row, (key, modes) in enumerate(
+            (("sslproxy", SSLPROXY_MODES), ("reverseproxy", REVERSEPROXY_MODES)), 1
+        ):
+            self.vars[key] = tk.StringVar(value=previous.get(key, "auto"))
+            ttk.Label(access, text=f"{key}:").grid(row=row, column=0, sticky="w")
+            field = ttk.Combobox(access, textvariable=self.vars[key], values=modes, width=14)
+            field.grid(row=row, column=1, sticky="w", padx=(8, 0), pady=2)
+            self.proxy_fields.append(field)
+
+        self.keep = tk.BooleanVar(value=previous.get("keep", False))
+        ttk.Checkbutton(frame, text="Keep previous state (files and databases)",
+                        variable=self.keep).grid(row=len(rows) + 2, columnspan=3, sticky="w")
         btn_frame = ttk.Frame(frame)
-        btn_frame.grid(row=len(rows), column=0, columnspan=2, pady=(12, 0))
+        btn_frame.grid(row=len(rows) + 3, column=0, columnspan=3, pady=(12, 0))
         ttk.Button(btn_frame, text="Cancel", command=self.destroy).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btn_frame, text="Run restore", command=self._ok).pack(side=tk.LEFT, padx=4)
+        self.run_button = ttk.Button(btn_frame, text="Run restore", command=self._ok)
+        self.run_button.pack(side=tk.LEFT, padx=4)
+        self._selection_changed()
 
         self.transient(parent)
         self.grab_set()
         self.wait_window()
 
+    def _selection_changed(self) -> None:
+        selected = {key for key, var in self.components.items() if var.get()}
+        self.run_button.configure(state="normal" if selected else "disabled")
+        self.new_url.configure(state="normal" if MOODLE_COMPONENTS <= selected else "disabled")
+        for field in self.proxy_fields:
+            field.configure(state="readonly" if "moodlecode" in selected else "disabled")
+
     def _ok(self) -> None:
+        selected = [k for k, v in self.components.items() if v.get()]
+        if not selected:
+            return
+        if ("database" in selected) != ("moodlecode" in selected):
+            if not messagebox.askokcancel(
+                "Restore",
+                "Restoring Moodle code or its database separately can leave incompatible versions. "
+                "Save the previous state for rollback. Moodle caches will be purged.\n\nContinue?",
+                parent=self,
+            ):
+                return
         login = self.vars["login"].get().strip()
         password = self.vars["password"].get()
         if not login or not password:
             messagebox.showerror("Error", "Login and password are required", parent=self)
             return
-        self.result = {k: v.get().strip() for k, v in self.vars.items()}
+        self.result = {k: v.get() if k.endswith("password") else v.get().strip() for k, v in self.vars.items()}
+        self.result["keep"] = self.keep.get()
+        self.result["components"] = selected
+        self.destroy()
+
+
+class UrlSettingsDialog(tk.Toplevel):
+    def __init__(self, parent: tk.Misc, settings: list[dict], urls: tuple[str, str]) -> None:
+        super().__init__(parent)
+        self.title("Moodle URL settings")
+        self.result = ""
+        self.geometry("660x420")
+        self.minsize(480, 300)
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+
+        frame = ttk.Frame(self, padding=12)
+        frame.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(frame, text=f"Database imported. Select settings to update.\nFrom {urls[0]}\nTo {urls[1]}",
+                  wraplength=440).pack(anchor="w", pady=(0, 8))
+        area = ttk.Frame(frame)
+        area.pack(fill=tk.BOTH, expand=True)
+        canvas = tk.Canvas(area, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(area, orient=tk.VERTICAL, command=canvas.yview)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        content = ttk.Frame(canvas)
+        content_id = canvas.create_window((0, 0), window=content, anchor="nw")
+        content.bind("<Configure>", lambda _: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda event: canvas.itemconfigure(content_id, width=event.width))
+
+        self.choices: dict[int, tk.BooleanVar] = {}
+        for setting in settings:
+            plugin = setting["plugin"] or "core"
+            label = f"{plugin} / {setting['name']} ({setting['count']})"
+            safe = setting["safe"]
+            if safe:
+                var = tk.BooleanVar(value=False)
+                self.choices[setting["id"]] = var
+                option = ttk.Checkbutton(content, text=label, variable=var)
+            else:
+                option = ttk.Checkbutton(content, text=label + " — manual review", state="disabled")
+            option.pack(anchor="w")
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill=tk.X, pady=(8, 0))
+        ttk.Button(buttons, text="Select all safe", command=lambda: self._select(True)).pack(side=tk.LEFT)
+        ttk.Button(buttons, text="Select none", command=lambda: self._select(False)).pack(side=tk.LEFT, padx=4)
+        ttk.Button(buttons, text="Apply selection", command=self._apply).pack(side=tk.RIGHT)
+        ttk.Button(buttons, text="Skip", command=self.destroy).pack(side=tk.RIGHT, padx=4)
+        self.transient(parent)
+        self.grab_set()
+        self.wait_window()
+
+    def _select(self, selected: bool) -> None:
+        for var in self.choices.values():
+            var.set(selected)
+
+    def _apply(self) -> None:
+        self.result = ",".join(str(key) for key, var in self.choices.items() if var.get())
+        self.destroy()
+
+
+class SslProxyDialog(tk.Toplevel):
+    def __init__(self, parent: tk.Misc) -> None:
+        super().__init__(parent)
+        self.title("Moodle HTTPS configuration")
+        self.result = ""
+        frame = ttk.Frame(self, padding=12)
+        frame.pack()
+        ttk.Label(frame, wraplength=420,
+                  text="Choose where HTTPS terminates for the restored Moodle site.").pack(anchor="w")
+        buttons = ttk.Frame(frame)
+        buttons.pack(pady=(12, 0))
+        ttk.Button(buttons, text="Direct HTTPS", command=lambda: self._choose("direct")).pack(side=tk.LEFT)
+        ttk.Button(buttons, text="TLS at proxy", command=lambda: self._choose("tls")).pack(side=tk.LEFT, padx=4)
+        ttk.Button(buttons, text="Cancel", command=self.destroy).pack(side=tk.LEFT)
+        self.transient(parent)
+        self.grab_set()
+        self.wait_window()
+
+    def _choose(self, mode: str) -> None:
+        self.result = mode
         self.destroy()
 
 
@@ -69,6 +244,7 @@ class BackuperApp(tk.Tk):
         self._profile_ids: list[str] = []
         self._switching_profile = False
         self._backup_dir: str | None = None
+        self._quiz_error = ""
         self._quiz_poll_after: str | None = None
         self._backup_waiting_quiz = False
 
@@ -111,6 +287,7 @@ class BackuperApp(tk.Tk):
             side=tk.LEFT, padx=(4, 4)
         )
         ttk.Button(conn_bar, text="Connect", command=self._connect).pack(side=tk.LEFT)
+        ttk.Button(conn_bar, text="Check site markers…", command=self._check_markers).pack(side=tk.LEFT, padx=8)
 
         self._reload_profile_combo()
 
@@ -325,6 +502,9 @@ class BackuperApp(tk.Tk):
             self.after(100, self._connect)
 
     def log(self, message: str) -> None:
+        if message.startswith("@QUIZ_ERROR "):
+            self._quiz_error = message.removeprefix("@QUIZ_ERROR ").strip()
+            message = self._quiz_error
         if "@PROGRESS" in message:
             idx = message.find("@PROGRESS")
             self._handle_progress(message[idx:])
@@ -366,6 +546,9 @@ class BackuperApp(tk.Tk):
             "database": "Database dump",
             "moodlecode": "Moodle code",
             "moodledata": "Moodledata",
+            "extrabase": "Extra database dump",
+            "extracode": "Extra code",
+            "extradata": "Extra data",
             "quizwait": "Waiting for quiz attempts",
             "complete": "Complete",
             "download": "Download",
@@ -597,6 +780,7 @@ class BackuperApp(tk.Tk):
                 self.config_data.remote_bin,
                 self.config_data.location,
                 self.config_data.storage_path,
+                extra=self.config_data.extra_env(),
             )
             ssh.mkdir_p(self.config_data.storage_path)
             self.log("Scripts deployed to ~/moobackup/bin")
@@ -613,9 +797,7 @@ class BackuperApp(tk.Tk):
             backups = self.ssh.list_backup_dirs(self.config_data.storage_path)
             self._remote_backups = backups
             for b in backups:
-                err = " [ERROR]" if b["has_error"] else ""
-                size = SSHClient.format_size(b["size"])
-                self.remote_list.insert(tk.END, f"{b['name']}  ({size}){err}")
+                self.remote_list.insert(tk.END, self._backup_list_text(b))
         except Exception as exc:
             self.log(f"Remote list error: {exc}")
 
@@ -624,23 +806,68 @@ class BackuperApp(tk.Tk):
         backups = SSHClient.list_local_backups(self.config_data.archive_path)
         self._local_backups = backups
         for b in backups:
-            err = " [ERROR]" if b["has_error"] else ""
-            size = SSHClient.format_size(b["size"])
-            self.local_list.insert(tk.END, f"{b['name']}  ({size}){err}")
+            self.local_list.insert(tk.END, self._backup_list_text(b))
+
+    @staticmethod
+    def _backup_list_text(backup: dict) -> str:
+        extra = "[EXTRA] " if backup.get("has_extra") else ""
+        err = " [ERROR]" if backup["has_error"] else ""
+        size = SSHClient.format_size(backup["size"])
+        return f"{extra}{backup['name']}  ({size}){err}"
+
+    def _selected_backup(self, listbox: tk.Listbox, backups: list[dict]) -> dict | None:
+        sel = listbox.curselection()
+        if not sel or sel[0] >= len(backups):
+            return None
+        return backups[sel[0]]
+
+    def _selected_remote_backup(self) -> dict | None:
+        return self._selected_backup(self.remote_list, getattr(self, "_remote_backups", []))
 
     def _selected_remote_name(self) -> str | None:
-        sel = self.remote_list.curselection()
-        if not sel:
-            return None
-        text = self.remote_list.get(sel[0])
-        return text.split()[0]
+        backup = self._selected_remote_backup()
+        return backup["name"] if backup else None
 
     def _selected_local_name(self) -> str | None:
-        sel = self.local_list.curselection()
-        if not sel:
-            return None
-        text = self.local_list.get(sel[0])
-        return text.split()[0]
+        backup = self._selected_backup(self.local_list, getattr(self, "_local_backups", []))
+        return backup["name"] if backup else None
+
+    def _check_markers(self) -> None:
+        if self._busy:
+            return
+        try:
+            ssh = self._require_ssh()
+            script = ssh.expand_path(self.config_data.remote_backup_script())
+
+            def execute(*args: str) -> str:
+                out, err, code = ssh.exec(shlex.join(["bash", script, *args]))
+                if code == 75:
+                    raise RuntimeError("Site busy. Retry when all operations and quiz starts have finished.")
+                if code:
+                    raise RuntimeError(err or out or f"Marker check failed ({code})")
+                return out
+
+            status = json.loads(execute("--marker-status"))
+            root = status["dataroot"]
+            if not status["markers"]:
+                messagebox.showinfo("Site markers", f"No markers in {root}.")
+            for entry in status["markers"]:
+                name = entry["name"]
+                path = f"{self.config_data.host}:{root}/{name}"
+                if not entry["owned"]:
+                    messagebox.showwarning("Site markers", f"{path}\nUnknown or changed marker. Manual investigation required.")
+                    continue
+                created = datetime.fromtimestamp(entry["created"], timezone.utc)
+                if messagebox.askyesno(
+                    "Remove site marker?",
+                    f"{path}\nCreated by this backup account at {created:%Y-%m-%d %H:%M:%S UTC}.\n"
+                    "Verify that maintenance has ended. Removing this marker may reopen the site or allow new attempts.\n"
+                    "Remove this file now?", default=messagebox.NO,
+                ):
+                    self.log(execute("--clear-marker", name, entry["confirmation"]).strip())
+                    messagebox.showinfo("Site markers", f"Removed {path}")
+        except Exception as exc:
+            messagebox.showerror("Site markers", str(exc))
 
     def _run_backup(self) -> None:
         if self._busy:
@@ -659,14 +886,19 @@ class BackuperApp(tk.Tk):
                 messagebox.showerror("Error", "Simulate delay must be a positive integer (seconds).")
                 return
             simulate = f" --simulate --simulate-seconds {secs}"
-        script = self.config_data.remote_backup_script()
-        cmd = f'bash -lc \'{script}{full}{simulate}\''
+        try:
+            script = ssh.expand_path(self.config_data.remote_backup_script())
+        except Exception as exc:
+            messagebox.showerror("Error", str(exc))
+            return
+        cmd = "bash -lc " + shlex.quote(shlex.quote(script) + full + simulate)
 
         self._set_busy(True)
         self._backup_dir = None
         self._backup_waiting_quiz = False
         self._reset_progress()
         self._clear_quiz_tree()
+        self._quiz_error = ""
         self.log(f"Starting backup: {cmd}")
 
         def on_done(code: int) -> None:
@@ -684,8 +916,20 @@ class BackuperApp(tk.Tk):
         self._refresh_remote()
         if code == 5:
             messagebox.showinfo("Backup", "Backup cancelled.")
+        elif code in (129, 130, 137, 143, -1):
+            messagebox.showwarning("Backup", "Backup interrupted or connection lost. "
+                                   "Check the server log and use Check site markers before retrying.")
         elif code == 6:
-            messagebox.showwarning("Backup", "Quiz preparation failed (exit 6). See log.")
+            messagebox.showwarning("Backup", self._quiz_error or "Quiz preparation failed (exit 6). See log.")
+        elif code == 77:
+            messagebox.showerror("Backup", "Cannot acquire site lock. Check permissions, filesystem and site_fs.py in the log.")
+        elif code == 75:
+            self.progress_stage_var.set("Site busy")
+            messagebox.showwarning(
+                "Backup",
+                "Site busy: another operation, maintenance notice or quiz start is active. "
+                "Retry later. After a crash, use Check site markers.",
+            )
         elif code != 0:
             messagebox.showwarning("Backup", f"Backup failed (exit {code}). See log.")
 
@@ -697,55 +941,232 @@ class BackuperApp(tk.Tk):
             messagebox.showinfo("Restore", "Select a remote backup first")
             return
 
-        dlg = RestoreDialog(
-            self,
-            default_webroot=self.config_data.location,
-            default_dataroot="",
-        )
-        if not dlg.result:
+        self._load_restore(name)
+
+    def _load_restore(self, name: str, previous: dict | None = None) -> None:
+        ssh = self.ssh
+        if not ssh:
+            messagebox.showerror("Restore", "Connect to the backup server first.")
+            return
+        source = f"{self.config_data.storage_path}/{name}"
+        self._set_busy(True)
+
+        def show(archive, inventory):
+            self._set_busy(False)
+            if self.ssh is ssh:
+                self._restore_dialog(name, archive, inventory, previous)
+
+        def read():
+            try:
+                archive, inventory = ssh.restore_inventory(source)
+                self.after(0, show, archive, inventory)
+            except Exception as exc:
+                self.after(0, self._on_restore_error, f"Cannot check manifest.json for {name}: {exc}")
+
+        threading.Thread(target=read, daemon=True).start()
+
+    def _restore_dialog(self, name: str, archive: str, inventory: dict[str, str],
+                        previous: dict | None = None) -> None:
+        dlg = RestoreDialog(self, self.config_data.location, "", inventory, previous)
+        result = dlg.result
+        if not result:
             return
 
-        archive = f"{self.config_data.storage_path}/{name}"
-        webroot = dlg.result["webroot"]
-        dataroot = dlg.result["dataroot"]
         script = self.config_data.remote_restore_script()
-
-        dataroot_arg = f' --dataroot "{dataroot}"' if dataroot else ""
-        cmd = (
-            f'bash -lc \'{script} --archive "{archive}" '
-            f'--webroot "{webroot}"{dataroot_arg}\''
-        )
-
+        selected = result["components"]
+        args = ["--archive", archive, "--components", ",".join(selected), "--db-stdin"]
+        new_url = result.get("new_url", "") if MOODLE_COMPONENTS <= set(selected) else ""
+        if new_url:
+            args.extend(["--replace-with", new_url, "--url-settings", "gui"])
+        sslproxy = result.get("sslproxy", "auto")
+        reverseproxy = result.get("reverseproxy", "auto")
+        if result["webroot"]:
+            args.extend(["--webroot", result["webroot"]])
+        if result["dataroot"]:
+            args.extend(["--dataroot", result["dataroot"]])
+        if result["keep"]:
+            args.append("--keep-previous")
+        for key, component, option in (("extra_code", "extracode", "--extra-code-path"),
+                                       ("extra_data", "extradata", "--extra-data-path")):
+            if component in selected and result.get(key):
+                args.extend([option, result[key]])
+        use_moodle = any(k in selected for k in ("moodlecode", "database", "extrabase"))
+        values = [result.get(prefix + "_" + field, "") if use else ""
+                  for prefix, use in (("moodle", use_moodle), ("extra", "extrabase" in selected))
+                  for field in DB_FIELDS]
         self._set_busy(True)
-        self.log(f"Starting restore as {dlg.result['login']}...")
+        self.log(f"Starting restore as {result['login']}...")
+        restore_ssh = SSHClient(self.config_data.host, result["login"], result["password"])
+        moodle_warnings: list[str] = []
+        state_path = ""
+        remaining = 0
+        urls = ("", new_url)
 
-        restore_ssh = SSHClient(
-            self.config_data.host,
-            dlg.result["login"],
-            dlg.result["password"],
-        )
+        def ask_gui(callback):
+            from concurrent.futures import Future
+            answer = Future()
+
+            def ask():
+                try:
+                    answer.set_result(callback())
+                except Exception as exc:
+                    answer.set_exception(exc)
+
+            self.after(0, ask)
+            return answer.result()
+
+        def ensure(package, executable):
+            def confirm(*details):
+                return ask_gui(lambda: InstallDialog(self, restore_ssh.host, *details, package=package).result)
+            return ensure_dependency(restore_ssh, executable, self.log, confirm, package)
+
+        def select_url_settings(raw):
+            settings = json.loads(raw)
+            if not isinstance(settings, list) or not all(
+                isinstance(row, dict) and type(row.get("id")) is int
+                and isinstance(row.get("plugin"), str) and isinstance(row.get("name"), str)
+                and type(row.get("count")) is int and type(row.get("safe")) is bool
+                for row in settings
+            ):
+                raise RuntimeError("Invalid Moodle URL settings response")
+            return ask_gui(lambda: UrlSettingsDialog(self, settings, urls).result) if settings else ""
+
+        def done(code: int) -> None:
+            self._set_busy(False)
+            self.log(f"Restore finished with exit code {code}")
+            location = f"\n\nPrevious state directory:\n{state_path}" if state_path else ""
+            if code == 6:
+                if messagebox.askretrycancel("Restore", "Database check failed. See log. Edit database settings?"):
+                    self._load_restore(name, result)
+            elif code == 77:
+                messagebox.showerror("Restore", "Cannot acquire site lock. Check permissions, filesystem and site_fs.py in the log.")
+            elif code == 75:
+                messagebox.showwarning("Restore", "Site busy. Check other operations, maintenance and quiz starts before retrying.")
+            elif code:
+                messagebox.showwarning("Restore", f"Restore failed (exit {code})" + location)
+            else:
+                warnings = list(moodle_warnings)
+                if remaining:
+                    warnings.append(f"Moodle URL replacement left {remaining} matching entries for manual review.")
+                if any(k.startswith("extra") for k in selected):
+                    warnings.append("Check the Extra application configuration and database credentials manually.")
+                if warnings:
+                    messagebox.showwarning("Restore", "Restore completed.\n\n" + "\n".join(warnings) + location)
+                else:
+                    messagebox.showinfo("Restore", "Restore completed" + location)
 
         def run() -> None:
+            nonlocal sslproxy, reverseproxy
             try:
                 restore_ssh.connect()
-                restore_ssh.exec_stream(
-                    cmd,
-                    self.log,
-                    lambda code: self.after(0, lambda: self._on_restore_done(code)),
-                )
+                executable = shlex.quote(script)
+                if script.startswith("~/"):
+                    executable = '"$HOME"/' + shlex.quote(script[2:])
+                if not ensure("Python", executable):
+                    self.after(0, self._set_busy, False)
+                    return
+                checked_rsync = False
+                approval = []
+                while True:
+                    requests = []
+                    choose_proxy = False
+                    choose_shorten = False
+                    choose_reverse = False
+
+                    def output(line):
+                        nonlocal state_path, remaining, choose_proxy, choose_shorten, urls
+                        nonlocal choose_reverse
+                        if line.startswith("@OVERWRITE|"):
+                            requests.append(line)
+                        elif line.startswith("@MOODLE_WARNING|"):
+                            warning = line.split("|", 1)[1]
+                            moodle_warnings.append(warning)
+                            self.log(warning)
+                        elif line.startswith("@PREVIOUS_STATE|"):
+                            state_path = line.split("|", 1)[1]
+                            self.log("Previous state directory: " + state_path)
+                        elif line == "@PROXY|choose":
+                            choose_proxy = True
+                        elif line == "@SHORTEN|choose":
+                            choose_shorten = True
+                        elif line == "@REVERSE|choose":
+                            choose_reverse = True
+                        elif line.startswith("@URL_PAIR|"):
+                            old, new = json.loads(line.split("|", 1)[1])
+                            urls = (old, new)
+                        elif re.fullmatch(r"@URL_REMAINING\|[0-9]+", line):
+                            remaining = int(line.split("|", 1)[1])
+                            if remaining:
+                                self.log(f"Moodle URL matches requiring manual review: {remaining}")
+                        else:
+                            self.log(line)
+
+                    proxy_args = (["--sslproxy", sslproxy, "--reverseproxy", reverseproxy]
+                                  if "moodlecode" in selected else [])
+                    command = "bash -lc " + shlex.quote(executable + " " + shlex.join(args + proxy_args + approval))
+                    if new_url:
+                        code = restore_ssh.exec_restore(command, values, output, select_url_settings)
+                    else:
+                        code = restore_ssh.exec_restore(command, values, output)
+                    if code == 12 and choose_reverse and reverseproxy == "auto":
+                        keep = ask_gui(lambda: messagebox.askyesnocancel(
+                            "Moodle reverse proxy",
+                            "Keep the inherited reverseproxy=true? This can block direct access.\n\n"
+                            "Yes — keep reverseproxy enabled.\nNo — disable it for direct access.\n"
+                            "Cancel — stop before import.", parent=self, default="cancel"))
+                        if keep is None:
+                            self.after(0, self._set_busy, False)
+                            return
+                        reverseproxy = "on" if keep else "off"
+                        result["reverseproxy"] = reverseproxy
+                        continue
+                    if code == 11 and choose_shorten and "--allow-shorten" not in args:
+                        if not ask_gui(lambda: messagebox.askyesno(
+                                "Longer Moodle URL", "The new URL is longer. Moodle may truncate database "
+                                "values that exceed field limits. Allow --shorten and continue?",
+                                parent=self, default="no")):
+                            self.log("Restore cancelled before import.")
+                            self.after(0, self._set_busy, False)
+                            return
+                        args.append("--allow-shorten")
+                        continue
+                    if code == 10 and choose_proxy and sslproxy not in ("direct", "tls"):
+                        sslproxy = ask_gui(lambda: SslProxyDialog(self).result)
+                        if not sslproxy:
+                            self.log("Restore cancelled.")
+                            self.after(0, self._set_busy, False)
+                            return
+                        result["sslproxy"] = sslproxy
+                        continue
+                    if code == 8 and not checked_rsync:
+                        if not ensure("rsync", executable):
+                            self.after(0, self._set_busy, False)
+                            return
+                        checked_rsync = True
+                        continue
+                    if code == 9 and len(requests) == 1:
+                        _, token, raw = requests[0].split("|", 2)
+                        if not re.fullmatch("[0-9a-f]{64}", token):
+                            raise RuntimeError("Invalid target confirmation")
+                        paths = "\n".join(json.loads(raw))
+                        note = ("Previous files and selected databases will be saved." if result["keep"]
+                                else "Previous files and databases will not be saved.")
+                        prompt = (f"Replace all contents of these non-empty directories on {restore_ssh.host}?"
+                                  f"\n\n{paths}\n\nFiles absent from the backup will be removed.\n{note}")
+                        if not ask_gui(lambda: messagebox.askyesno("Restore", prompt, default="no", parent=self)):
+                            self.log("Restore cancelled. No files replaced.")
+                            self.after(0, self._set_busy, False)
+                            return
+                        approval = ["--confirm-targets", token]
+                        continue
+                    self.after(0, done, code)
+                    break
             except Exception as exc:
-                self.after(0, lambda: self._on_restore_error(str(exc)))
+                self.after(0, self._on_restore_error, str(exc))
+            finally:
+                restore_ssh.close()
 
-        import threading
         threading.Thread(target=run, daemon=True).start()
-
-    def _on_restore_done(self, code: int) -> None:
-        self._set_busy(False)
-        self.log(f"Restore finished with exit code {code}")
-        if code == 0:
-            messagebox.showinfo("Restore", "Restore completed")
-        else:
-            messagebox.showwarning("Restore", f"Restore failed (exit {code})")
 
     def _on_restore_error(self, msg: str) -> None:
         self._set_busy(False)
@@ -784,7 +1205,6 @@ class BackuperApp(tk.Tk):
             finally:
                 self.after(0, lambda: self._set_busy(False))
 
-        import threading
         threading.Thread(target=run, daemon=True).start()
 
     def _upload(self) -> None:
@@ -819,7 +1239,6 @@ class BackuperApp(tk.Tk):
             finally:
                 self.after(0, lambda: self._set_busy(False))
 
-        import threading
         threading.Thread(target=run, daemon=True).start()
 
     def _delete_remote(self) -> None:
@@ -866,9 +1285,10 @@ class BackuperApp(tk.Tk):
                 return
             try:
                 ssh = self._require_ssh()
+                folder = shlex.quote(ssh.expand_path(f"{self.config_data.storage_path}/{name}"))
                 out, _, _ = ssh.exec(
-                    f'tail -n 100 "{self.config_data.storage_path}/{name}/backup.log" 2>/dev/null; '
-                    f'tail -n 50 "{self.config_data.storage_path}/{name}/backup.error.log" 2>/dev/null'
+                    f'tail -n 100 -- {folder}/backup.log 2>/dev/null; '
+                    f'tail -n 50 -- {folder}/backup.error.log 2>/dev/null'
                 )
                 self._show_text_window(f"Log: {name}", out or "(empty)")
             except Exception as exc:

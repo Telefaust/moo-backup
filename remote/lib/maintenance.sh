@@ -2,7 +2,8 @@
 # Moodle maintenance mode control.
 
 MAINTENANCE_FILE=""
-MAINTENANCE_SKIPPED=false
+MAINTENANCE_OWNER=""
+MAINTENANCE_ENABLED=false
 
 _maintenance_html() {
     cat <<'EOF'
@@ -139,61 +140,29 @@ EOF
 
 enable_maintenance() {
     ERROR_STEP="enable_maintenance"
-    MAINTENANCE_FILE="${MOODLE_CFG_dataroot}/climaintenance.html"
-
-    if [[ -w "${MOODLE_CFG_dataroot}" ]]; then
-        log_info "Enabling maintenance mode (climaintenance.html)..."
-        _maintenance_html > "${MAINTENANCE_FILE}"
-        MAINTENANCE_ENABLED=true
-        log_info "Maintenance mode enabled"
-        if declare -F remove_backup_notice >/dev/null; then
-            remove_backup_notice || true
-        fi
-        return 0
+    if [[ -n ${BACKUP_NOTICE_OWNER:-} ]]; then
+        site_fs verify "$(backup_notice_path)" "$BACKUP_NOTICE_OWNER" || {
+            log_error "Backup notice lost or changed before maintenance"
+            return 1
+        }
     fi
-
-    log_info "Trying Moodle CLI for maintenance mode..."
-    if php "${MOODLE_ROOT}/admin/cli/maintenance.php" --enable 2>/dev/null; then
-        MAINTENANCE_ENABLED=true
-        MAINTENANCE_FILE="${MOODLE_CFG_dataroot}/climaintenance.html"
-        log_info "Maintenance mode enabled via CLI"
-        if declare -F remove_backup_notice >/dev/null; then
-            remove_backup_notice || true
-        fi
-        return 0
-    fi
-
-    log_warn "Maintenance mode skipped: no write access to dataroot (${MOODLE_CFG_dataroot})"
-    log_warn "Backup will continue without maintenance mode"
-    _permissions_reminder "${MOODLE_CFG_dataroot}"
-    MAINTENANCE_SKIPPED=true
+    MAINTENANCE_FILE="$MOODLE_CFG_dataroot/climaintenance.html"
+    MAINTENANCE_OWNER=$(trap '' HUP INT TERM; _maintenance_html | site_fs publish "$MAINTENANCE_FILE") || {
+        log_error "Cannot publish maintenance marker"
+        return 1
+    }
+    MAINTENANCE_ENABLED=true
+    log_info "Maintenance mode enabled"
+    remove_backup_notice
 }
 
 disable_maintenance() {
-    if [[ "${MAINTENANCE_SKIPPED}" == "true" ]]; then
-        return 0
+    [[ -n "$MAINTENANCE_OWNER" ]] || return 0
+    if ! site_fs remove "$MAINTENANCE_FILE" "$MAINTENANCE_OWNER"; then
+        log_error "Maintenance marker changed or inaccessible. Check the site manually."
+        return 1
     fi
-
-    if [[ "${MAINTENANCE_ENABLED}" != "true" ]]; then
-        return 0
-    fi
-
-    log_info "Disabling maintenance mode..."
-
-    if [[ -f "${MAINTENANCE_FILE}" ]] && [[ -w "${MOODLE_CFG_dataroot}" || -w "${MAINTENANCE_FILE}" ]]; then
-        rm -f "${MAINTENANCE_FILE}"
-        MAINTENANCE_ENABLED=false
-        log_info "Maintenance mode disabled"
-        return 0
-    fi
-
-    if php "${MOODLE_ROOT}/admin/cli/maintenance.php" --disable 2>/dev/null; then
-        MAINTENANCE_ENABLED=false
-        log_info "Maintenance mode disabled via CLI"
-        return 0
-    fi
-
-    ERROR_STEP="disable_maintenance"
-    log_error "Failed to disable maintenance mode — remove ${MAINTENANCE_FILE} manually if present"
-    return 1
+    MAINTENANCE_OWNER=""
+    MAINTENANCE_ENABLED=false
+    log_info "Maintenance mode disabled"
 }

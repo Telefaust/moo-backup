@@ -24,6 +24,24 @@ class BackuperConfig:
     remote_bin: str = "~/moobackup/bin"
     profile_id: str = ""
     profile_name: str = ""
+    extra_db: str = ""
+    extra_db_host: str = ""
+    extra_db_user: str = ""
+    extra_db_password: str = ""
+    extra_code: str = ""
+    extra_data: str = ""
+
+    def extra_env(self) -> dict[str, str]:
+        """Non-empty BACKUPER_EXTRA_* values for moodle-backup.env."""
+        values = {
+            "BACKUPER_EXTRA_DB": self.extra_db,
+            "BACKUPER_EXTRA_DB_HOST": self.extra_db_host,
+            "BACKUPER_EXTRA_DB_USER": self.extra_db_user,
+            "BACKUPER_EXTRA_DB_PASS": self.extra_db_password,
+            "BACKUPER_EXTRA_CODE": self.extra_code,
+            "BACKUPER_EXTRA_DATA": self.extra_data,
+        }
+        return {k: v for k, v in values.items() if v.strip()}
 
     @property
     def ssh_private_key(self) -> Path | None:
@@ -46,6 +64,12 @@ class BackuperConfig:
             remote_bin=profile.remote_bin,
             profile_id=profile.id,
             profile_name=profile.name,
+            extra_db=profile.extra_db.strip(),
+            extra_db_host=profile.extra_db_host.strip(),
+            extra_db_user=profile.extra_db_user.strip(),
+            extra_db_password=profile.extra_db_password,
+            extra_code=profile.extra_code.strip(),
+            extra_data=profile.extra_data.strip(),
         )
 
     @classmethod

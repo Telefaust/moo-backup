@@ -2,6 +2,8 @@
 # Backup notice banner control (local_backupnotice plugin).
 # Writes or removes dataroot/backup-notice.json.
 
+BACKUP_NOTICE_OWNER=""
+
 backup_notice_path() {
     if [[ -z "${MOODLE_CFG_dataroot:-}" ]]; then
         echo ""
@@ -41,13 +43,13 @@ write_backup_notice() {
         message="Backup soon / finish tests · Скоро бэкап / завершите тесты"
     fi
 
-    BN_PATH="${path}" \
+    BACKUP_NOTICE_OWNER=$(
+    trap '' HUP INT TERM
     BN_MESSAGE="${message}" \
     BN_MAINTENANCE_AT="${maintenance_at}" \
     BN_POLL="${poll_seconds}" \
     BN_CREATED="${ts}" \
     php -r '
-        $path = getenv("BN_PATH");
         $data = [
             "message" => getenv("BN_MESSAGE"),
             "maintenance_at" => getenv("BN_MAINTENANCE_AT") ?: null,
@@ -55,21 +57,25 @@ write_backup_notice() {
             "created_at" => getenv("BN_CREATED"),
             "block_new_quiz_attempts" => true,
         ];
-        file_put_contents($path, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n");
-    ' || {
-        log_warn "Failed to write backup notice JSON"
+        $raw = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
+        echo $raw;
+    ' | site_fs publish "$path"
+    ) || {
+        log_warn "Cannot publish backup notice"
         return 1
     }
-
-    log_info "Backup notice written: ${path}"
+    log_info "Backup notice written: $path"
 }
 
 remove_backup_notice() {
     local path
-    path="$(backup_notice_path)" || return 0
-
-    if [[ -f "${path}" ]]; then
-        rm -f "${path}"
-        log_info "Backup notice removed: ${path}"
+    [[ -n $BACKUP_NOTICE_OWNER ]] || return 0
+    path="$(backup_notice_path)" || return 1
+    if site_fs remove "$path" "$BACKUP_NOTICE_OWNER"; then
+        log_info "Backup notice removed: $path"
+    else
+        log_warn "Notice changed or inaccessible. Check the site manually."
+        return 1
     fi
+    BACKUP_NOTICE_OWNER=""
 }

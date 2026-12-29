@@ -1,0 +1,104 @@
+[
+  {
+    "id": "LOCK-01",
+    "process_rc": 75,
+    "events": "{\"phase\":\"lock\",\"reason\":\"OPERATION_BUSY\",\"rc\":75,\"callback_started\":false}\n",
+    "expected": "retry_eligible"
+  },
+  {
+    "id": "LOCK-02",
+    "process_rc": 75,
+    "events": "{\"phase\":\"lock\",\"reason\":\"QUIZ_START_BUSY\",\"rc\":75,\"callback_started\":false}\n",
+    "expected": "retry_eligible"
+  },
+  {
+    "id": "LOCK-03",
+    "process_rc": 75,
+    "events": "{\"phase\":\"marker\",\"reason\":\"NOTICE_PRESENT\",\"rc\":75,\"callback_started\":false}\n",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-04",
+    "process_rc": 75,
+    "events": "{\"phase\":\"marker\",\"reason\":\"MAINTENANCE_PRESENT\",\"rc\":75,\"callback_started\":false}\n",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-05",
+    "process_rc": 77,
+    "events": "{\"phase\":\"lock\",\"reason\":\"LOCK_ERROR\",\"rc\":77,\"callback_started\":false}\n",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-06",
+    "process_rc": 64,
+    "events": "{\"phase\":\"args\",\"reason\":\"INVALID_ARGUMENT\",\"rc\":64,\"callback_started\":false}\n",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-07",
+    "process_rc": 0,
+    "events": "{\"phase\":\"callback\",\"reason\":\"CALLBACK_ENTER\",\"rc\":0,\"callback_started\":true}\n",
+    "expected": "entered"
+  },
+  {
+    "id": "LOCK-08",
+    "process_rc": 75,
+    "events": "{\"phase\":\"callback\",\"reason\":\"CALLBACK_ENTER\",\"rc\":0,\"callback_started\":true}\n",
+    "expected": "entered"
+  },
+  {
+    "id": "LOCK-09",
+    "process_rc": 124,
+    "events": "{\"phase\":\"callback\",\"reason\":\"CALLBACK_ENTER\",\"rc\":0,\"callback_started\":true}\n",
+    "expected": "entered"
+  },
+  {
+    "id": "LOCK-10",
+    "process_rc": 6,
+    "events": "{\"phase\":\"callback\",\"reason\":\"CALLBACK_ENTER\",\"rc\":0,\"callback_started\":true}\n",
+    "expected": "entered"
+  },
+  {
+    "id": "LOCK-11",
+    "process_rc": 75,
+    "events": "",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-12",
+    "process_rc": 75,
+    "events": "{\"phase\":\"lock\",\"reason\":\"OPERATION_BUSY\",\"rc\":75,\"callback_started\":false}\n{\"phase\":\"lock\",\"reason\":\"OPERATION_BUSY\",\"rc\":75,\"callback_started\":false}\n",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-13",
+    "process_rc": 75,
+    "events": "{\"phase\":\"callback\",\"reason\":\"CALLBACK_ENTER\",\"rc\":0,\"callback_started\":true}\n{\"phase\":\"lock\",\"reason\":\"OPERATION_BUSY\",\"rc\":75,\"callback_started\":false}\n",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-14",
+    "process_rc": 75,
+    "events": "{\"phase\":\"lock\",\"reason\":\"OPERATION_BUSY\",\"rc\":75,\"callback_started\":true}\n",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-15",
+    "process_rc": 75,
+    "events": "{\"phase\":\"lock\",\"reason\":\"UNKNOWN\",\"rc\":75,\"callback_started\":false}\n",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-16",
+    "process_rc": 75,
+    "events": "bad\n",
+    "expected": "stop"
+  },
+  {
+    "id": "LOCK-17",
+    "process_rc": 77,
+    "events": "{\"phase\":\"lock\",\"reason\":\"OPERATION_BUSY\",\"rc\":75,\"callback_started\":false}\n",
+    "expected": "stop"
+  }
+]

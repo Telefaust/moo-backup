@@ -3,8 +3,8 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$string['pluginname'] = 'Баннер предупреждения о бэкапе';
-$string['privacy:metadata'] = 'Плагин не хранит персональные данные. Он читает временный JSON-файл в dataroot, создаваемый скриптом бэкапа.';
+$string['pluginname'] = 'Предупреждение о техническом обслуживании';
+$string['privacy:metadata'] = 'Плагин не хранит персональные данные. Он читает временный JSON-файл в dataroot.';
 
 $string['enabled'] = 'Включить баннер';
 $string['enabled_desc'] = 'Показывать баннер на всех страницах, пока в dataroot есть файл backup-notice.json.';
@@ -13,4 +13,4 @@ $string['showguests_desc'] = 'Если включено, гости тоже в�
 $string['defaultmessage'] = 'Текст баннера по умолчанию';
 $string['defaultmessage_desc'] = 'Используется, если в backup-notice.json нет поля message.';
 
-$string['default_notice'] = 'Backup soon / finish tests · Скоро бэкап / завершите тесты';
+$string['default_notice'] = 'Maintenance soon / finish tests · Скоро техобслуживание / завершите тесты';
